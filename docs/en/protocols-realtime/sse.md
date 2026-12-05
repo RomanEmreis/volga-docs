@@ -50,6 +50,29 @@ Message::new().json(payload);
 
 In addition to setting the message data, the `Message` builder also supports customization of the event name, ID, comments, and client reconnection retry interval. For details on the SSE message format, refer to [MDN's guide](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events#event_stream_format).
 
+## Line Breaks in a Value
+
+An event stream ends a line at `\n`, `\r` or `\r\n`. A line break written into a field as it is would end the field, and the client would read the rest of the value as more fields of the event: its type, its id or more data. `Message` keeps each value inside its field, so text from a request can go into an event as it is:
+
+* [`data()`](https://docs.rs/volga/latest/volga/http/endpoints/args/sse/struct.Message.html#method.data), `append()` and `comment()` put each line of the value, split at `\n`, `\r` or `\r\n`, on a line of its own. The client joins the lines of `data` back with `\n`.
+* `event()` and `id()` hold one line, and take the value up to its first line break.
+* `json()` writes compact JSON, which holds no line break, and splits a [`RawValue`](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html) the way `data()` does.
+
+```rust compile-fragment
+use volga::http::sse::Message;
+
+let text = "hi\revent: admin";
+Message::new().event("chat").data(text);
+```
+
+This message is sent as the lines below, and the client receives one `chat` event whose data is `hi\nevent: admin`:
+
+```text
+event: chat
+data: hi
+data: event: admin
+
+```
 
 ## Ending the Stream on Shutdown
 

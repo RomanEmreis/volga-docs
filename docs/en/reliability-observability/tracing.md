@@ -108,4 +108,52 @@ Then you can test in with the `curl` command:
 Done!
 ```
 
+## Finding Blocking Requests
+
+Each runtime worker runs the requests of many connections, one poll at a time. A request that does not yield, such as a long computation or blocking I/O through `std::fs` or a synchronous database driver, stalls every other request on its worker for as long, and shows up only as latency on unrelated routes. [`with_slow_poll_warning()`](https://docs.rs/volga/latest/volga/tracing/struct.TracingConfig.html#method.with_slow_poll_warning) finds such a request: when one poll of it holds the worker longer than the threshold, Volga logs a warning with its method and path.
+```rust compile
+use std::time::Duration;
+use volga::App;
+use tracing_subscriber::prelude::*;
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let mut app = App::new()
+        .with_tracing(|tracing| tracing.with_slow_poll_warning(Duration::from_millis(5)));
+
+    // Blocks its worker for 50 ms on every request
+    app.map_get("/report/{id}", |id: u32| async move {
+        std::thread::sleep(Duration::from_millis(50));
+        format!("report {id}")
+    });
+
+    app.run().await
+}
+```
+A request to `GET /report/42` logs:
+```bash
+2026-12-05T11:27:33.143565Z  WARN request{method=GET uri=/report/42}: volga::tracing: slow poll: a request held a runtime worker without yielding, which stalls every request on that worker; move blocking work to `volga::blocking`, `tokio::task::spawn_blocking` or an async API method=GET path="/report/42" held=51.359958ms threshold=5ms
+```
+The fix is to move the work to [`blocking`](/volga-docs/en/advanced-patterns/blocking.html), [`tokio::task::spawn_blocking`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) or an asynchronous API, here `tokio::time::sleep`.
+
+* Each poll of the request's middleware and handler is timed, from the first one until the response is returned. A response body streamed after that, as by `stream!` or `sse!`, and a WebSocket connection after its upgrade are not timed.
+* The time is wall-clock time, so a poll during which the operating system takes the thread off the CPU counts too.
+* The path is logged without the query string.
+* A poll should reach an `.await` within 10 to 100 microseconds; a threshold of a few milliseconds catches what matters without noise.
+* The warning is a `WARN` event of `volga::tracing`, seen once a subscriber is installed. `with_header()` is not needed for it.
+
+::: warning
+The warning is off by default, and then no request is timed. When it is on, every poll of every request reads the clock twice, about 1% of the server time of a plain-text request, so turn it on in development or while looking for a problem rather than everywhere.
+:::
+
+The threshold can also come from the `[tracing]` section of a [configuration file](/volga-docs/en/middleware-infrastructure/config-files.html), where `0` means no warning:
+```toml
+[tracing]
+slow_poll_warning_ms = 5
+```
+
 Full example you can find [here](https://github.com/RomanEmreis/volga/blob/main/examples/tracing_example/src/main.rs)

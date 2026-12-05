@@ -34,7 +34,7 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-Документ отдаётся по адресу `/openapi.json`, а с [`with_ui()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui) — ещё и Swagger UI по адресу `/openapi` (его можно перенести через `with_ui_path(..)`). Страница UI отдаётся с заголовками `ETag` и `Cache-Control`.
+Документ отдаётся по адресу `/openapi.json`, а с [`with_ui()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui) — ещё и UI по адресу `/openapi` (его можно перенести через `with_ui_path(..)`): Swagger UI или Scalar API Reference, [выбранный так, как описано ниже](#выбор-ui). Страница UI отдаётся с заголовками `ETag` и `Cache-Control`.
 
 ::: warning
 Один `with_open_api()` ничего не публикует — debug-сборка сообщает об этом при запуске, — а `use_open_api()` без настройки вызывает панику. Пока не вызван `use_open_api()`, наружу ничего не выставлено, так что сборка, которая не должна публиковать своё API, может этот вызов просто опустить.
@@ -48,6 +48,74 @@ title = "Example API"
 version = "1.0.0"
 ui_enabled = true
 ```
+
+## Выбор UI
+
+[`with_ui_kind()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui_kind) выбирает страницу, которую отдаёт `with_ui()`: [`OpenApiUi::Swagger`](https://docs.rs/volga/latest/volga/openapi/enum.OpenApiUi.html#variant.Swagger), по умолчанию, или [`OpenApiUi::Scalar`](https://docs.rs/volga/latest/volga/openapi/enum.OpenApiUi.html#variant.Scalar), то есть [Scalar API Reference](https://github.com/scalar/scalar), который показывает каждый из [нескольких документов](#несколько-документов) отдельным источником.
+
+```rust compile
+use volga::{App, openapi::OpenApiUi};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new()
+        .with_open_api(|config| config
+            .with_ui()
+            .with_ui_kind(OpenApiUi::Scalar));
+
+    app.use_open_api();
+
+    app.map_get("/hello", || "Hello, World!");
+
+    app.run().await
+}
+```
+
+`with_ui_kind()` не включает UI, его включает `with_ui()`. Если в конфигурационном файле стоит `ui_enabled = false`, UI остаётся выключенным, какой бы вид ни выбрал код.
+
+Страница Scalar отключает то, что обращается к серверам самого Scalar: ИИ-агента, который отправляет документ вместе с первым сообщением, инструменты разработчика и телеметрию. Прокси она не задаёт, поэтому запрос, отправленный со страницы, идёт из браузера прямо в API.
+
+В конфигурационном файле вид UI задаёт `ui_kind`:
+
+```toml
+[openapi]
+ui_enabled = true
+ui_kind = "scalar"   # or "swagger"
+```
+
+## UI без CDN
+
+Обе страницы загружают свои файлы с jsDelivr, в версии, которую закрепила Волга. [`with_ui_assets_url()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui_assets_url) загружает их с вашего базового URL, под теми же именами, что и в npm-пакете, поэтому копия папки пакета, которую отдаёт [сервер статических файлов](/volga-docs/ru/middleware-infrastructure/static-files.html), запускает UI там, где CDN недоступен:
+
+```rust compile
+use volga::{App, openapi::OpenApiUi};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    // static/assets/scalar/standalone.js is dist/browser/standalone.js
+    // of the @scalar/api-reference package
+    let mut app = App::new()
+        .with_host_env(|env| env.with_content_root("static"))
+        .with_open_api(|config| config
+            .with_ui()
+            .with_ui_kind(OpenApiUi::Scalar)
+            .with_ui_assets_url("/assets/scalar"));
+
+    app.use_static_assets();
+    app.use_open_api();
+
+    app.run().await
+}
+```
+
+| UI | Версия | Файлы под базовым URL | Где они лежат в пакете |
+|---|---|---|---|
+| Swagger UI | 5.31.2 | `swagger-ui.css`, `swagger-ui-bundle.js`, `swagger-ui-standalone-preset.js` | в корне `swagger-ui-dist` |
+| Scalar API Reference | 1.85.0 | `standalone.js` | в `dist/browser` пакета `@scalar/api-reference` |
+
+Копируйте файлы той версии, что указана в таблице: страница написана под неё. В конфигурационном файле базовый URL задаёт `ui_assets_url`.
+
+[`OpenApiUi::html()`](https://docs.rs/volga/latest/volga/openapi/enum.OpenApiUi.html#method.html) возвращает страницу любого из двух UI строкой, если приложение отдаёт её как-то иначе.
 
 ## Описание маршрута
 

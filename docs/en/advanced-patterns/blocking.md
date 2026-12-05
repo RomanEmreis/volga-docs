@@ -50,4 +50,8 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
+## Finding Blocking Handlers
+
+A handler or middleware that blocks without `blocking` shows up only as latency on other routes, those whose requests wait on the same worker. [`with_slow_poll_warning()`](/volga-docs/en/reliability-observability/tracing.html#finding-blocking-requests) logs the method and path of a request whose poll holds a worker longer than a threshold you choose.
+
 Check out the full example [here](https://github.com/RomanEmreis/volga/blob/main/examples/long_running_task/src/main.rs).

@@ -7,6 +7,17 @@ The guides describe the current release, **0.15**. This page lists what changes 
 
 To upgrade across several releases, read every section between your version and the current one. Releases before 0.10 are in the [CHANGELOG](https://github.com/RomanEmreis/volga/blob/main/CHANGELOG.md). The [agent skill](/volga-docs/en/agent-skill.html) carries the same notes, so a coding agent can do the upgrade for you.
 
+## 0.15.2
+
+A security release. Upgrade if text from clients goes into server-sent events.
+
+**Compiles, answers differently:**
+
+* `sse::Message` splits `data`, `append` and `comment` at `\r` and `\r\n` as well as at `\n`, and cuts `event` and `id` at their first line break. Before, a `\r` in `data`, or any line break in `event`, `id` or a comment, started another field, so text from a client could set the type, the id or more data of an event. A trailing newline on an `id` or an `event`, as from `format!` or a file, is dropped. A `\r\n` in `data` is sent as `\n`, which a client reads the same, but a test comparing the bytes of such an event sees the change. See [Line Breaks in a Value](/volga-docs/en/protocols-realtime/sse.html#line-breaks-in-a-value).
+* With a subscriber that records `TRACE`, the `request` span is entered only while its request is polled. Before, events of other tasks that ran on the same worker while the request waited were reported inside its span.
+
+**New:** the [Scalar API Reference](/volga-docs/en/middleware-infrastructure/openapi.html#choosing-the-ui) as the OpenAPI UI, selected with `with_ui_kind()`, and [`with_ui_assets_url()`](/volga-docs/en/middleware-infrastructure/openapi.html#serving-the-ui-without-a-cdn) to serve the UI's files yourself. [`with_slow_poll_warning()`](/volga-docs/en/reliability-observability/tracing.html#finding-blocking-requests) logs a request that holds a runtime worker without yielding.
+
 ## 0.15.1
 
 A security release. Upgrade if file names or request bodies come from untrusted clients.

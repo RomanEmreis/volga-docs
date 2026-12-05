@@ -7,6 +7,7 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Error | Cause | Fix |
 |---|---|---|
+| `no method named with_ui_kind` / `with_ui_assets_url` on `OpenApiConfig`, `no method named with_slow_poll_warning` on `TracingConfig`, or `cannot find type OpenApiUi` | before 0.15.2 | upgrade to 0.15.2 — nothing else changes at compile time |
 | `no method named with_header_read_timeout`, `no function try_from_secret`, `no function attachment` on `ContentDisposition`, or `file!` refusing a `String` name | before 0.15.1 | upgrade to 0.15.1 — a security release, nothing else changes at compile time |
 | `` `HttpRequest` takes the whole request, so it stands last among the arguments of a handler `` (from `cargo build`, not `cargo check`) | 0.15.0: `HttpRequest` takes the head too, so nothing can follow it | move it last: `\|id: u64, req: HttpRequest\|` |
 | `a handler takes one extractor of the request body, HttpRequest included` | 0.15.0: two body extractors used to panic on every request | keep one; read the rest from it |
@@ -62,6 +63,9 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Symptom | Cause |
 |---|---|
+| an SSE `id` or `event` lost a trailing newline, or everything after its first line break | 0.15.2: they hold one line. Expected; a value of several lines belongs in `data` |
+| a test comparing the bytes of an SSE event sees `data: a\ndata: b` for data holding `a\r\nb`, or a comment split over several `:` lines | 0.15.2: `\r` and `\r\n` split a value as `\n` does. A client reads the same data |
+| a subscriber recording `TRACE` no longer shows events of other tasks inside a `request` span | 0.15.2: the span is entered only while its request is polled. Expected |
 | panic at startup: `an HMAC secret cannot be empty`, `JWT_SECRET env var is empty` or `key file .. is empty` | 0.15.1: an empty HMAC key lets anyone sign a token. Usually a secret read with `unwrap_or_default()`. Set the secret, or handle it with `try_from_secret` / `try_from_env` / `try_from_file` |
 | a malformed compressed request body answers `400` `Decompression error: InvalidCompressedBody` instead of `500` | 0.15.1. Expected; a limit's `413` keeps its status |
 | a zstd request body that decoded before answers `400` `Decompression error: InvalidCompressedBody` | 0.15.1: its window is over 8 MiB (RFC 9659) — compressed at `--ultra` levels 20 to 22 or with `--long`. Compress at level 19 or below, without `--long` |
@@ -155,6 +159,31 @@ is rejected for no obvious reason, look here before rewriting anything.
 | a debug build warns `OpenAPI: ... is described as ...` at startup, or the spec shows another route's parameter name | 0.11.2: routes naming one position differently share one templated path. Name the parameters alike |
 
 ## Version-by-version
+
+### 0.15.2 — SSE values kept in their field, Scalar UI, slow poll warning
+A security and performance release. Nothing stops compiling.
+
+* **`sse::Message` keeps each value inside its field.** `data`, `append`
+  and `comment` split a value at `\n`, `\r` and `\r\n`, each line on a line
+  of its own; `event` and `id` take it up to the first line break. Before,
+  only `data` was split, at `\n` only: `data("hi\revent: admin")` made an
+  `admin` event, and an `id` or comment holding `\ndata: ...` added data.
+  `json` does the same for a `RawValue`. A `\r\n` in `data` is sent as
+  `\n`.
+* **`OpenApiConfig::with_ui_kind(OpenApiUi::Scalar)`** serves the Scalar
+  API Reference 1.85.0 instead of Swagger UI; `with_ui` still turns the UI
+  on. **`with_ui_assets_url`** loads the UI's files from your own base URL
+  instead of jsDelivr. `[openapi] ui_kind` / `ui_assets_url` set both;
+  `OpenApiUi::html` builds either page.
+* **`TracingConfig::with_slow_poll_warning(threshold)`** logs a request
+  whose poll holds a runtime worker longer than `threshold`. Off by
+  default; `[tracing] slow_poll_warning_ms`.
+* The `request` span is entered on each poll instead of with a guard held
+  across `.await`, and not at all when the subscriber does not record it.
+* The future boxed for each request is 536 bytes instead of 1920 (default
+  features): 8-9% more plain-text requests a second. SSE data is copied
+  with `memcpy`. The Swagger UI page escapes spec names and paths in its
+  inline script.
 
 ### 0.15.1 — uploads in their folder, escaped download names, bounded decompression windows
 A security release. Nothing stops compiling; a few answers change.
@@ -845,6 +874,19 @@ Nothing to rewrite. Check three things instead:
    malformed compressed body get `400`.
 5. If clients reach the server directly, without a proxy that bounds slow
    clients, consider `with_header_read_timeout`.
+
+## Upgrading 0.15.1 → 0.15.2
+
+1. Bump the version. Nothing stops compiling; upgrade for the SSE fix if
+   text from clients reaches an event.
+2. Build SSE events with `Message`. A hand-written `data:` line, as in a
+   `byte_stream!`, gets no such protection.
+3. If an `id` or `event` was built with a trailing newline, or tests
+   compare SSE bytes for data holding `\r\n`, expect the first line only
+   and `\n` respectively.
+4. If tail latency rises on routes that should be fast, turn on
+   `with_slow_poll_warning` in development to find the handler that
+   blocks.
 
 ## Upgrading 0.8.x → 0.9.x, in order
 

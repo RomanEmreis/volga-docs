@@ -108,4 +108,52 @@ let tracing = TracingConfig::new()
 Done!
 ```
 
+## Поиск блокирующих запросов
+
+Каждый воркер рантайма выполняет запросы многих соединений, по одному опросу за раз. Запрос, который не уступает управление, например долгое вычисление или блокирующий ввод-вывод через `std::fs` или синхронный драйвер базы данных, на всё это время останавливает остальные запросы своего воркера и виден только как задержка на посторонних маршрутах. [`with_slow_poll_warning()`](https://docs.rs/volga/latest/volga/tracing/struct.TracingConfig.html#method.with_slow_poll_warning) находит такой запрос: когда один его опрос держит воркер дольше порога, Волга пишет предупреждение с его методом и путём.
+```rust compile
+use std::time::Duration;
+use volga::App;
+use tracing_subscriber::prelude::*;
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let mut app = App::new()
+        .with_tracing(|tracing| tracing.with_slow_poll_warning(Duration::from_millis(5)));
+
+    // Blocks its worker for 50 ms on every request
+    app.map_get("/report/{id}", |id: u32| async move {
+        std::thread::sleep(Duration::from_millis(50));
+        format!("report {id}")
+    });
+
+    app.run().await
+}
+```
+Запрос `GET /report/42` пишет в лог:
+```bash
+2026-12-05T11:27:33.143565Z  WARN request{method=GET uri=/report/42}: volga::tracing: slow poll: a request held a runtime worker without yielding, which stalls every request on that worker; move blocking work to `volga::blocking`, `tokio::task::spawn_blocking` or an async API method=GET path="/report/42" held=51.359958ms threshold=5ms
+```
+Чтобы это исправить, перенесите работу в [`blocking`](/volga-docs/ru/advanced-patterns/blocking.html), в [`tokio::task::spawn_blocking`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) или на асинхронный API, здесь `tokio::time::sleep`.
+
+* Замеряется каждый опрос middleware и обработчика запроса, от первого до того, как возвращён ответ. Тело ответа, которое передаётся после этого, как у `stream!` или `sse!`, и WebSocket-соединение после апгрейда не замеряются.
+* Время берётся по часам, поэтому опрос, во время которого операционная система сняла поток с процессора, тоже считается.
+* Путь пишется без строки запроса.
+* Опрос должен доходить до `.await` за время от 10 до 100 микросекунд; порог в несколько миллисекунд ловит то, что важно, без лишнего шума.
+* Предупреждение пишется событием `WARN` цели `volga::tracing` и видно, когда установлен подписчик. `with_header()` для него не нужен.
+
+::: warning
+По умолчанию предупреждение выключено, и тогда ни один запрос не замеряется. Когда оно включено, каждый опрос каждого запроса дважды читает часы, это около 1% серверного времени запроса с простым текстом, поэтому включайте его в разработке или пока ищете проблему, а не везде.
+:::
+
+Порог можно задать и в секции `[tracing]` [конфигурационного файла](/volga-docs/ru/middleware-infrastructure/config-files.html), где `0` означает «без предупреждения»:
+```toml
+[tracing]
+slow_poll_warning_ms = 5
+```
+
 Полный пример можно найти [здесь](https://github.com/RomanEmreis/volga/blob/main/examples/tracing_example/src/main.rs)
