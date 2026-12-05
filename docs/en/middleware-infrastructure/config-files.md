@@ -192,8 +192,8 @@ Volga automatically recognizes and applies certain reserved sections from the co
 |--------------|----------------|---------------------------------------------------------------|
 | `[server]`   | *(always)*     | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs`, `header_read_timeout_secs` |
 | `[tls]`      | `tls`          | TLS certificate configuration                                |
-| `[tracing]`  | `tracing`      | Tracing/logging configuration                                |
-| `[openapi]`  | `openapi`      | [OpenAPI](/volga-docs/en/middleware-infrastructure/openapi.html) specification settings |
+| `[tracing]`  | `tracing`      | [Tracing](/volga-docs/en/reliability-observability/tracing.html): `include_header`, `span_header_name`, `slow_poll_warning_ms` |
+| `[openapi]`  | `openapi`      | [OpenAPI](/volga-docs/en/middleware-infrastructure/openapi.html): `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind`, `ui_assets_url` |
 | `[cors]`     | `middleware`   | CORS policy configuration                                     |
 
 For example, the `[server]` section lets you configure the host and port directly in the config file:

@@ -195,6 +195,15 @@ Message::new().event("update").id("42").retry(Duration::from_secs(5));
 Message::new().comment("keep-alive");
 ```
 
+Each value stays inside its field (0.15.2+): `data`, `append` and
+`comment` put each line of the value, split at `\n`, `\r` or `\r\n`, on a
+line of its own (the client joins `data` lines back with `\n`), and
+`event` / `id` take the value up to its first line break. Text from a
+request goes in as it is: no escaping, and never a hand-written `data:`
+line. Before 0.15.2 only `data` was split, and only at `\n`, so a `\r` in
+`data` or a line break in `event`, `id` or a comment added fields to the
+event.
+
 For work that should stop when the browser tab closes, combine the stream
 with the `CancellationToken` extractor — see `operations.md`.
 

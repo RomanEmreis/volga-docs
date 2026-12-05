@@ -227,6 +227,26 @@ let mut app = App::new()
 `App::with_default_tracing()` was removed — use
 `.set_tracing(TracingConfig::default())`.
 
+A request that blocks its worker — a blocking call outside `blocking`,
+heavy CPU — is named by the slow poll warning (0.15.2+):
+
+```rust
+use std::time::Duration;
+
+let mut app = App::new()
+    .with_tracing(|t| t.with_slow_poll_warning(Duration::from_millis(5)));
+```
+
+* When one poll of a request's middleware or handler holds the worker
+  longer than the threshold, it logs `WARN volga::tracing: slow poll: ...
+  method=GET path="/report/42" held=51.3ms threshold=5ms` (the path
+  without the query). A body streamed after the handler returns and a
+  WebSocket connection after its upgrade are not timed.
+* Off by default, and then nothing is timed. On, it reads the clock twice
+  per poll, about 1% of a plain-text request: for development and
+  diagnosis, not left on everywhere. `[tracing] slow_poll_warning_ms`
+  sets it (`0` = none); `without_slow_poll_warning()` turns it off.
+
 ## OpenAPI (feature `openapi`)
 
 ```rust
@@ -236,7 +256,7 @@ let mut app = App::new().with_open_api(|api| api
     .with_title("Example API")
     .with_version("1.0.0")
     .with_specs(["v1", "v2"])   // /v1/openapi.json, /v2/openapi.json; default: /openapi.json
-    .with_ui());                // Swagger UI at /openapi
+    .with_ui());                // the UI at /openapi, Swagger UI by default
 app.use_open_api();             // serves the spec(s) and UI
 
 app.group("/users", |api| {
@@ -251,7 +271,8 @@ app.map_post("/upload", || "ok")
 * `with_open_api` without `use_open_api()` serves nothing (debug builds
   warn); `use_open_api()` without a configuration **panics**. The
   `[openapi]` config section (`title`, `version`, `description`,
-  `ui_enabled`, `ui_path`, `specs`) configures it too.
+  `ui_enabled`, `ui_path`, `ui_kind`, `ui_assets_url`, `specs`)
+  configures it too.
 * Inferred: path params from the template (`{id:integer}` types them),
   bodies/queries from the `Deserialize` types of `Json`/`Form`/`Query`/
   `NamedPath`, validation constraints. Serialize-only response types need
@@ -260,6 +281,30 @@ app.map_post("/upload", || "ok")
   merges with route config.
 * `Result<T, E>` describes `T` and `E` (0.12.0); an error type describes
   itself via `IntoError::describe_openapi`.
+
+The UI is Swagger UI or, since 0.15.2, the Scalar API Reference:
+
+```rust
+use volga::openapi::OpenApiUi;
+
+let mut app = App::new().with_open_api(|api| api
+    .with_ui()                               // still what turns the UI on
+    .with_ui_kind(OpenApiUi::Scalar)         // default: OpenApiUi::Swagger
+    .with_ui_assets_url("/assets/scalar"));  // default: jsDelivr
+app.use_open_api();
+```
+
+* Scalar lists every spec as a source of its own. Its page turns off the
+  AI agent (which uploads the document), the developer tools and
+  telemetry, and sets no proxy.
+* `with_ui_assets_url` loads the UI's files from that base URL, under
+  their names in the npm package, so the package's folder served by
+  `use_static_assets` runs the UI with no CDN. Scalar 1.85.0 needs
+  `standalone.js` (`dist/browser` of `@scalar/api-reference`); Swagger UI
+  5.31.2 needs `swagger-ui.css`, `swagger-ui-bundle.js` and
+  `swagger-ui-standalone-preset.js` (the root of `swagger-ui-dist`).
+* `OpenApiUi::html(&specs, title, assets_url)` returns either page as a
+  `String`.
 
 ### Hand-written schemas (0.11.2+)
 

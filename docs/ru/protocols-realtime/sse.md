@@ -50,6 +50,30 @@ Message::new().json(payload);
 
 В дополнение к этому, `Message` также поддерживает настройку имени события (поле `event`), идентификатора (поле `id`), комментариев (поле `comment`) и интервала попыток повторного подключения клиента (поле `retry`). Подробную информацию о формате сообщения SSE см. в [руководстве MDN](https://developer.mozilla.org/ru/docs/Web/API/Server-sent_events/Using_server-sent_events#%D1%84%D0%BE%D1%80%D0%BC%D0%B0%D1%82_%D0%BF%D0%BE%D1%82%D0%BE%D0%BA%D0%B0_%D1%81%D0%BE%D0%B1%D1%8B%D1%82%D0%B8%D0%B9).
 
+## Переводы строк в значении
+
+Поток событий заканчивает строку на `\n`, `\r` или `\r\n`. Перевод строки, записанный в поле как есть, закончил бы это поле, и клиент прочитал бы остаток значения как новые поля события: его тип, идентификатор или дополнительные данные. `Message` удерживает каждое значение внутри его поля, поэтому текст из запроса можно класть в событие как есть:
+
+* [`data()`](https://docs.rs/volga/latest/volga/http/endpoints/args/sse/struct.Message.html#method.data), `append()` и `comment()` ставят каждую строку значения, разбитого по `\n`, `\r` или `\r\n`, на отдельную строку. Клиент склеивает строки `data` обратно через `\n`.
+* `event()` и `id()` занимают одну строку и берут значение до первого перевода строки.
+* `json()` пишет компактный JSON, в котором нет переводов строк, а [`RawValue`](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html) разбивает так же, как `data()`.
+
+```rust compile-fragment
+use volga::http::sse::Message;
+
+let text = "hi\revent: admin";
+Message::new().event("chat").data(text);
+```
+
+Это сообщение уходит строками ниже, и клиент получает одно событие `chat` с данными `hi\nevent: admin`:
+
+```text
+event: chat
+data: hi
+data: event: admin
+
+```
+
 ## Завершение потока при остановке сервера
 
 SSE-поток, который сам по себе не заканчивается, держит соединение открытым, пока его не закроет [таймаут завершения](/volga-docs/ru/reliability-observability/graceful-shutdown.html#таимаут-завершения). Чтобы завершить поток сразу, как только началась остановка, примите экстрактор [`ShutdownHandle`](https://docs.rs/volga/latest/volga/app/shutdown/struct.ShutdownHandle.html) и оборвите поток по его future `cancelled()`:

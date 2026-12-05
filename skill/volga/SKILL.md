@@ -3,7 +3,7 @@ name: volga
 description: Build, review and debug HTTP services in Rust with the volga web framework — routing, extractors, response macros, middleware, dependency injection, JWT/OAuth 2.1 auth, input validation, rate limiting, TLS, WebSockets, SSE, configuration, graceful shutdown and testing. Use whenever Rust code depends on `volga`, whenever the task is to write or change a volga handler, middleware or `App` setup, and when upgrading such code across volga versions.
 license: MIT
 metadata:
-  volga-version: "0.15.1"
+  volga-version: "0.15.2"
   msrv: "1.90"
   edition: "2024"
   docs: "https://romanemreis.github.io/volga-docs/"
@@ -51,7 +51,10 @@ extractors and `HttpRequestMut::map_body`, and answers a missing header
 `400`; 0.15.1 keeps a file `save` names inside its folder, escapes the file
 name `file!` writes, bounds the Brotli and zstd windows of request
 decompression and answers a malformed compressed body `400`, panics on an
-empty HMAC secret, and added an opt-in header read timeout. The
+empty HMAC secret, and added an opt-in header read timeout; 0.15.2 keeps
+a line break in a server-sent event's value from starting another field,
+and added the Scalar API Reference as an OpenAPI UI and an opt-in warning
+for a request that holds a runtime worker. The
 response macros use a **semicolon** before custom headers. Most volga
 code a model has seen predates all of it. The
 [Non-negotiables](#non-negotiables) below are the places where writing
@@ -70,8 +73,9 @@ In an existing project, read `Cargo.toml` before touching anything:
 
 | What you find | What it means |
 |---|---|
-| `volga = "0.15"` or `"0.15.1"` | This skill applies as written — a caret requirement resolves to the newest 0.15.x |
-| `volga = "=0.15.0"` pinned exactly | As written, except the 0.15.1 security fixes: `File::save` / `Field::save` keep the folders of the client's file name, so `../` writes outside the folder; `file!` writes its file name into `Content-Disposition` unescaped, so a name from the request adds parameters; request decompression accepts large-window Brotli and zstd windows up to 128 MiB, and answers a malformed compressed body `500`; an empty HMAC secret is accepted; there is no `with_header_read_timeout` / `ContentDisposition::attachment` / `try_from_secret`. Upgrade — see 0.15.0 → 0.15.1 in `references/migration.md` |
+| `volga = "0.15"` or `"0.15.2"` | This skill applies as written — a caret requirement resolves to the newest 0.15.x |
+| `volga = "=0.15.1"` pinned exactly | As written, except the 0.15.2 security fix: `sse::Message` splits `data` at `\n` only and writes `event`, `id` and comments as they are, so a `\r` in `data`, or any line break in the others, starts another field of the event; there is no `with_ui_kind` / `OpenApiUi` / `with_ui_assets_url` / `with_slow_poll_warning`. Upgrade — see 0.15.1 → 0.15.2 in `references/migration.md` |
+| `volga = "=0.15.0"` pinned exactly | As `=0.15.1`, and the 0.15.1 security fixes: `File::save` / `Field::save` keep the folders of the client's file name, so `../` writes outside the folder; `file!` writes its file name into `Content-Disposition` unescaped, so a name from the request adds parameters; request decompression accepts large-window Brotli and zstd windows up to 128 MiB, and answers a malformed compressed body `500`; an empty HMAC secret is accepted; there is no `with_header_read_timeout` / `ContentDisposition::attachment` / `try_from_secret`. Upgrade — see 0.15.0 → 0.15.1 in `references/migration.md` |
 | `volga = "0.14"` or `"0.14.1"` | As `=0.15.0`, and before 0.15.0: an extractor of your own implements `FromRequestRef` or `FromRequestParts` and is taken by middleware only; a `FromPathArg` type of your own is a bare handler argument; `HttpRequest` may stand anywhere; volga's own `401`, `404`, `405`, `413`, `429` are responses `map_err` and `map_problem` never see, and a scoped `map_err` covers only what was registered after it; `tap_req` takes only `Dc<T>`, and only with `di`; a missing `Header<T>` answers `404`; there is no `map_body` / `Error::with_header`. See 0.14.x → 0.15.0 in `references/migration.md` |
 | `volga = "=0.14.0"` pinned exactly | As 0.14.1, and the 0.14.1 names: a route or group sets `Cache-Control` with `cache_control`, `App` turns on Problem Details with `use_problem_details`, the validated named path is `ValidPath<T>`, and there is no `set_bearer_auth` / `set_oauth` / `set_cache_control` / `set_http2_limits` / `set_decompression_limits`. See 0.14.0 → 0.14.1 in `references/migration.md` |
 | `volga = "0.13"` or `"0.13.3"` | As `=0.14.0`, and: `Dc<T>` has `DerefMut`, and a write through it changes a private copy; a handler or middleware taking an unregistered `Dc<T>`, or a handler reading path parameters its route does not declare, starts and answers `500` on every request; a handler taking `HttpRequest` sees no path parameters; a filter's `false` and a body over the limit answer with the old messages. Read 0.13.x → 0.14.0 in `references/migration.md` before upgrading — two of these surface at startup, not at compile time |
@@ -416,7 +420,10 @@ app.map_get("/reports/{id}", blocking(|id: u32| -> HttpResult {
 ```
 
 `blocking` is not cancelled with the request; a long body checks a
-`CancellationToken`. `with`, `wrap` and `attach` stay async. Code that spells
+`CancellationToken`. To find what blocks, `with_slow_poll_warning`
+(0.15.2+, see `references/operations.md`) logs the method and path of a
+request whose poll holds the worker too long. `with`, `wrap` and `attach`
+stay async. Code that spells
 handler generics out needs one more `_` for the shape marker:
 `map_get::<_, _, (i32,), _>`.
 
@@ -795,6 +802,7 @@ with `ContentDisposition::attachment(&name)`, never by `format!`.
 - [ ] Nothing expects `403` from a token that failed validation — that is `401`
 - [ ] A hand-written `impl Inject` declares what it resolves in `dependencies`
 - [ ] No synchronous handler does blocking I/O or sleeps outside `blocking`
+- [ ] Text from a client goes into an SSE event through `Message`, never as a hand-written `data:` line; on 0.15.2+ `Message` keeps its line breaks inside the field
 - [ ] A catch-all value joined onto a directory is checked for `..` and absolute paths
 - [ ] Endless streams stop on `ShutdownHandle::cancelled()`
 - [ ] Nothing expects the SPA shell back from a non-`GET` request — that is `405`

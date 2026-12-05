@@ -34,7 +34,7 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-The document is served at `/openapi.json`, and with [`with_ui()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui) a Swagger UI at `/openapi` (moved with `with_ui_path(..)`). The UI page is served with an `ETag` and a `Cache-Control` header.
+The document is served at `/openapi.json`, and with [`with_ui()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui) a UI at `/openapi` (moved with `with_ui_path(..)`): Swagger UI, or the Scalar API Reference [selected below](#choosing-the-ui). The UI page is served with an `ETag` and a `Cache-Control` header.
 
 ::: warning
 `with_open_api()` alone serves nothing — debug builds say so at startup — and `use_open_api()` without a configuration panics. Nothing is exposed until `use_open_api()` is called, so a build that should not publish its API can leave that call out.
@@ -48,6 +48,74 @@ title = "Example API"
 version = "1.0.0"
 ui_enabled = true
 ```
+
+## Choosing the UI
+
+[`with_ui_kind()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui_kind) selects the page that `with_ui()` serves: [`OpenApiUi::Swagger`](https://docs.rs/volga/latest/volga/openapi/enum.OpenApiUi.html#variant.Swagger), the default, or [`OpenApiUi::Scalar`](https://docs.rs/volga/latest/volga/openapi/enum.OpenApiUi.html#variant.Scalar), the [Scalar API Reference](https://github.com/scalar/scalar), which lists each of [several documents](#several-documents) as a source of its own.
+
+```rust compile
+use volga::{App, openapi::OpenApiUi};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new()
+        .with_open_api(|config| config
+            .with_ui()
+            .with_ui_kind(OpenApiUi::Scalar));
+
+    app.use_open_api();
+
+    app.map_get("/hello", || "Hello, World!");
+
+    app.run().await
+}
+```
+
+`with_ui_kind()` does not turn the UI on; `with_ui()` does. A configuration file with `ui_enabled = false` keeps the UI off whatever kind the code selects.
+
+The Scalar page turns off the parts of Scalar that talk to its own servers: the AI agent, which uploads the document with the first message, the developer tools and telemetry. It sets no proxy, so a request sent from the page goes from the browser straight to the API.
+
+In a configuration file the kind is `ui_kind`:
+
+```toml
+[openapi]
+ui_enabled = true
+ui_kind = "scalar"   # or "swagger"
+```
+
+## Serving the UI Without a CDN
+
+Both pages load their files from jsDelivr, at the version Volga pins. [`with_ui_assets_url()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiConfig.html#method.with_ui_assets_url) loads them from a base URL of your own instead, under the names they have in their npm package, so a copy of the package's folder served by the [static file server](/volga-docs/en/middleware-infrastructure/static-files.html) runs the UI where the CDN cannot be reached:
+
+```rust compile
+use volga::{App, openapi::OpenApiUi};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    // static/assets/scalar/standalone.js is dist/browser/standalone.js
+    // of the @scalar/api-reference package
+    let mut app = App::new()
+        .with_host_env(|env| env.with_content_root("static"))
+        .with_open_api(|config| config
+            .with_ui()
+            .with_ui_kind(OpenApiUi::Scalar)
+            .with_ui_assets_url("/assets/scalar"));
+
+    app.use_static_assets();
+    app.use_open_api();
+
+    app.run().await
+}
+```
+
+| UI | Version | Files under the base URL | Where they are in the package |
+|---|---|---|---|
+| Swagger UI | 5.31.2 | `swagger-ui.css`, `swagger-ui-bundle.js`, `swagger-ui-standalone-preset.js` | the root of `swagger-ui-dist` |
+| Scalar API Reference | 1.85.0 | `standalone.js` | `dist/browser` of `@scalar/api-reference` |
+
+Copy the files of the version in the table, which is the one the page is written for. In a configuration file the base URL is `ui_assets_url`.
+
+[`OpenApiUi::html()`](https://docs.rs/volga/latest/volga/openapi/enum.OpenApiUi.html#method.html) returns the page of either UI as a string, for an application that serves it some other way.
 
 ## Describing a Route
 

@@ -50,4 +50,8 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
+## Поиск блокирующих обработчиков
+
+Обработчик или middleware, который блокирует без `blocking`, виден только как задержка на других маршрутах, тех, чьи запросы ждут того же воркера. [`with_slow_poll_warning()`](/volga-docs/ru/reliability-observability/tracing.html#поиск-блокирующих-запросов) пишет в лог метод и путь запроса, опрос которого держит воркер дольше выбранного вами порога.
+
 Полный пример доступен по [ссылке](https://github.com/RomanEmreis/volga/blob/main/examples/long_running_task/src/main.rs).

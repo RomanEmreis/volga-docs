@@ -272,8 +272,8 @@ These are applied automatically and need no `bind_section`:
 |---|---|---|
 | `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none) |
 | `[tls]` | `tls` | certificate and key paths, redirection, HSTS |
-| `[tracing]` | `tracing` | tracing / header settings |
-| `[openapi]` | `openapi` | specification settings |
+| `[tracing]` | `tracing` | `include_header`, `span_header_name`, `slow_poll_warning_ms` (0.15.2+, `0` = none) |
+| `[openapi]` | `openapi` | `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind` (0.15.2+, `"swagger"` / `"scalar"`), `ui_assets_url` (0.15.2+) |
 | `[cors]` | `middleware` | CORS policy |
 | `[oauth.client]` / `[oauth.server]` / `[oauth.resource]` | `oauth*` | issuer (and `jwks_uri`, 0.13.2+), metadata documents |
 
