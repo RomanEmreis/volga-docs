@@ -8,7 +8,7 @@ Most handlers take a typed extractor — [`Json<T>`](/volga-docs/en/requests-res
 
 ```toml
 [dependencies]
-volga = { version = "0.15" }
+volga = { version = "0.16" }
 tokio = { version = "1", features = ["full"] }
 http-body-util = "0.1"
 ```
@@ -68,7 +68,7 @@ To process the body as it arrives instead of collecting it, take [`HttpBodyStrea
 
 ```toml
 [dependencies]
-volga = { version = "0.15" }
+volga = { version = "0.16" }
 tokio = { version = "1", features = ["full"] }
 futures-util = "0.3"
 ```

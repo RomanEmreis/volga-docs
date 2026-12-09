@@ -8,13 +8,13 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["decompression-full"] }
+volga = { version = "0.16", features = ["decompression-full"] }
 ```
 Если вам нужны определенные алгоритмы, вы можете указать их явно:
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["decompression-brotli", "decompression-gzip"] }
+volga = { version = "0.16", features = ["decompression-brotli", "decompression-gzip"] }
 ```
 
 ## Пример использования

@@ -9,13 +9,13 @@
 ### WebSockets
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["ws"] }
+volga = { version = "0.16", features = ["ws"] }
 ```
 
 ### WebSocket-over-HTTP/2
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["http2", "ws"] }
+volga = { version = "0.16", features = ["http2", "ws"] }
 ```
 
 ## Простой сервер

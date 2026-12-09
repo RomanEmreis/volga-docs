@@ -7,6 +7,7 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Error | Cause | Fix |
 |---|---|---|
+| `no method named without_no_delay` / `with_backlog` on `App` | before 0.16.0 | upgrade to 0.16.0 — nothing else changes at compile time |
 | `no method named with_ui_kind` / `with_ui_assets_url` on `OpenApiConfig`, `no method named with_slow_poll_warning` on `TracingConfig`, or `cannot find type OpenApiUi` | before 0.15.2 | upgrade to 0.15.2 — nothing else changes at compile time |
 | `no method named with_header_read_timeout`, `no function try_from_secret`, `no function attachment` on `ContentDisposition`, or `file!` refusing a `String` name | before 0.15.1 | upgrade to 0.15.1 — a security release, nothing else changes at compile time |
 | `` `HttpRequest` takes the whole request, so it stands last among the arguments of a handler `` (from `cargo build`, not `cargo check`) | 0.15.0: `HttpRequest` takes the head too, so nothing can follow it | move it last: `\|id: u64, req: HttpRequest\|` |
@@ -63,6 +64,11 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Symptom | Cause |
 |---|---|
+| an HTTP/1 keep-alive connection is closed after 30 s idle; a proxy or client pool sees an occasional request fail on a reused connection | 0.16.0: the header read timeout is 30 s by default and also bounds the wait for the next request. Keep the pool's idle timeout below 30 s, or raise it with `with_header_read_timeout`; `Limit::Unlimited` turns it off |
+| a client that is slow to send its request head, or to finish a TLS handshake, is disconnected after 30 s | 0.16.0: the header read timeout is on by default |
+| a task handed the request's `CancellationToken` stops when an HTTP/2 client resets its stream | 0.16.0: each request has its own token, cancelled when the request is dropped unanswered. Work that must finish takes its own token |
+| a spawned task feeding a streamed body keeps running after an HTTP/2 client reset the stream | once the response has started, the token stays with the connection; watch the channel (`Sender::closed()`) or the stream instead |
+| panic: `no process-level CryptoProvider available` from `App::run` with `tls`, or from the first `volga-oauth-client` client | before 0.16.0, with both rustls providers compiled in. Upgrade; 0.16.0 names aws-lc-rs and reads no default |
 | an SSE `id` or `event` lost a trailing newline, or everything after its first line break | 0.15.2: they hold one line. Expected; a value of several lines belongs in `data` |
 | a test comparing the bytes of an SSE event sees `data: a\ndata: b` for data holding `a\r\nb`, or a comment split over several `:` lines | 0.15.2: `\r` and `\r\n` split a value as `\n` does. A client reads the same data |
 | a subscriber recording `TRACE` no longer shows events of other tasks inside a `request` span | 0.15.2: the span is entered only while its request is polled. Expected |
@@ -159,6 +165,29 @@ is rejected for no obvious reason, look here before rewriting anything.
 | a debug build warns `OpenAPI: ... is described as ...` at startup, or the spec shows another route's parameter name | 0.11.2: routes naming one position differently share one templated path. Name the parameters alike |
 
 ## Version-by-version
+
+### 0.16.0 — header read timeout and `TCP_NODELAY` on, a token per request
+Nothing stops compiling; connection defaults change.
+
+* **The header read timeout is 30 s by default.** hyper 1.13.1 (now
+  required) keeps one timer per connection, so it costs ~2.8% of a
+  plain-text benchmark at ~1M RPS instead of halving it. It also closes an
+  HTTP/1 keep-alive connection idle for 30 s. `Limit::Unlimited` or
+  `header_read_timeout_secs = 0` turns it off.
+* **`TCP_NODELAY` is on by default.** `without_no_delay()` turns it off.
+* **The listener `run()` binds queues 1024 connections**, not 128;
+  `with_backlog(n)` sets another length.
+* **A request's `CancellationToken` is its own**, a child of its
+  connection's, cancelled when the request is dropped before it is answered
+  (an HTTP/2 stream reset included). Once answered, the token stays with the
+  connection; a streamed body is not watched.
+* **TLS names aws-lc-rs.** The server config, its client-certificate
+  verifiers and `volga-oauth-client` no longer read rustls's process default,
+  so a build with both providers no longer panics, and an installed `ring`
+  default no longer changes what volga runs on. `volga-dev-cert` generates
+  with aws-lc-rs instead of ring.
+* `GenericFactory` states the factory rules when a closure is not one.
+* `serde_json` 1.0.157 is required (RUSTSEC-2026-0650, RUSTSEC-2026-0649).
 
 ### 0.15.2 — SSE values kept in their field, Scalar UI, slow poll warning
 A security and performance release. Nothing stops compiling.
@@ -887,6 +916,21 @@ Nothing to rewrite. Check three things instead:
 4. If tail latency rises on routes that should be fast, turn on
    `with_slow_poll_warning` in development to find the handler that
    blocks.
+
+## Upgrading 0.15.x → 0.16.0
+
+1. Bump to `volga = "0.16"`. Nothing stops compiling.
+2. If a proxy or connection pool keeps idle connections to the server for
+   longer than 30 s, lower its idle timeout or raise the server's with
+   `with_header_read_timeout`. Behind a proxy that bounds slow clients
+   itself, `Limit::Unlimited` keeps the 0.15 behavior.
+3. If a handler hands its `CancellationToken` to work that must finish even
+   when the client gives up, give that work its own token. `ShutdownHandle`
+   fires when the server shuts down.
+4. If the app called `CryptoProvider::install_default` only to avoid the
+   panic, drop the call; if it installed `ring` for volga to use, volga runs
+   on aws-lc-rs now.
+5. Only if many small writes matter more than latency, `without_no_delay()`.
 
 ## Upgrading 0.8.x → 0.9.x, in order
 

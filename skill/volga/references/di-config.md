@@ -92,8 +92,10 @@ Factory rules:
 
 * no arguments returns `T`; with arguments returns
   `Result<T, volga::di::error::Error>`. A plain `T` from a factory with
-  arguments fails with `GenericFactory<_> is not satisfied`, which does not
-  mention the return type: wrap the value in `Ok(..)`;
+  arguments fails with `` `{closure}` is not a factory the DI container can
+  call ``, whose notes give these rules (0.16.0; before, `GenericFactory<_>
+  is not satisfied` with nothing about the return type): wrap the value in
+  `Ok(..)`;
 * up to five arguments, each anything the container resolves, normally
   `Dc<T>`;
 * a `Container` argument declares nothing, so such a factory is left out of
@@ -270,7 +272,7 @@ These are applied automatically and need no `bind_section`:
 
 | Section | Feature | Fields |
 |---|---|---|
-| `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none) |
+| `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none; without the key 30 s since 0.16.0) |
 | `[tls]` | `tls` | certificate and key paths, redirection, HSTS |
 | `[tracing]` | `tracing` | `include_header`, `span_header_name`, `slow_poll_warning_ms` (0.15.2+, `0` = none) |
 | `[openapi]` | `openapi` | `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind` (0.15.2+, `"swagger"` / `"scalar"`), `ui_assets_url` (0.15.2+) |

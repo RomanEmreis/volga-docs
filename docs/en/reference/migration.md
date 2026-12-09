@@ -1,11 +1,25 @@
 # Migration
 
-The guides describe the current release, **0.15**. This page lists what changes when you upgrade, newest release first. Each release separates two kinds of change:
+The guides describe the current release, **0.16**. This page lists what changes when you upgrade, newest release first. Each release separates two kinds of change:
 
 * **Does not compile**: the compiler finds every place for you, and the message usually names the fix.
 * **Compiles, answers differently**: nothing flags these, so search your code, tests and clients for them.
 
 To upgrade across several releases, read every section between your version and the current one. Releases before 0.10 are in the [CHANGELOG](https://github.com/RomanEmreis/volga/blob/main/CHANGELOG.md). The [agent skill](/volga-docs/en/agent-skill.html) carries the same notes, so a coding agent can do the upgrade for you.
+
+## 0.16.0
+
+New defaults for connections, and a `CancellationToken` of its own for each request. Nothing stops compiling.
+
+**Compiles, answers differently:**
+
+* The [header read timeout](/volga-docs/en/protocols-realtime/http.html#header-read-timeout) is 30 seconds by default. A client that takes longer to send the head of a request, or to finish a TLS handshake, is disconnected, and an HTTP/1 keep-alive connection idle for 30 seconds is closed. If a proxy or a connection pool keeps idle connections to the server for longer, keep its idle timeout below 30 seconds or raise the server's. `with_header_read_timeout(Limit::Unlimited)`, or `header_read_timeout_secs = 0`, turns it off.
+* [`TCP_NODELAY`](/volga-docs/en/protocols-realtime/http.html#tcp-nodelay) is on: a small write goes out as it is made instead of waiting to be coalesced with the next one. `without_no_delay()` turns it off.
+* The listener `run()` creates [queues 1024 connections](/volga-docs/en/protocols-realtime/http.html#connection-queue) instead of 128, within the kernel's limit. `with_backlog(128)` restores the old length.
+* A request's [`CancellationToken`](/volga-docs/en/reliability-observability/cancellation.html#when-the-token-is-cancelled) is its own, cancelled when the request is dropped before it is answered, as on an HTTP/2 stream reset. Before, it was its connection's and fired only when the connection failed. Work that has to finish even when the client gives up takes a token of its own.
+* The TLS server and `volga-oauth-client` use the aws-lc-rs crypto provider whatever the process default is. A build that compiles both rustls providers no longer panics with "no process-level CryptoProvider available", and an application that installed ring as the process default no longer has Volga run on it.
+
+**New:** `without_no_delay()` and `with_backlog()`. A DI factory that breaks the [factory rules](/volga-docs/en/advanced-patterns/di.html#factory-rules) fails with an error that states them.
 
 ## 0.15.2
 

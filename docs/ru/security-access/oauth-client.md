@@ -14,7 +14,7 @@
 
 ```toml
 [dependencies]
-volga-oauth-client = { version = "0.15" }
+volga-oauth-client = { version = "0.16" }
 ```
 
 ### Фичи
@@ -31,6 +31,8 @@ volga-oauth-client = { version = "0.15" }
 ::: info
 `private-key-jwt` и `dpop` выключены по-умолчанию, потому что это единственные части крейта, которым нужен бэкенд подписи JWS (`jsonwebtoken` поверх `aws-lc-rs`). Все гранты, методы аутентификации по секрету и публичные клиенты работают без них.
 :::
+
+TLS работает на криптопровайдере aws-lc-rs из `rustls`, который клиент указывает сам. Сборке, в которую через другую зависимость попадает и ring, не нужен `CryptoProvider::install_default()`.
 
 ## Discovery
 

@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["static-files"] }
+volga = { version = "0.16", features = ["static-files"] }
 ```
 
 Возможность `static-files` теперь подразумевает `middleware`: именно middleware раздаёт файлы.

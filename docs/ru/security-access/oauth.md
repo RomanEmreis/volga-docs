@@ -13,7 +13,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["oauth-client"] }
+volga = { version = "0.16", features = ["oauth-client"] }
 ```
 
 ## Валидация токенов по эмитенту

@@ -9,7 +9,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["cookie"] }
+volga = { version = "0.16", features = ["cookie"] }
 
 # Необязательно: явно добавить библиотеку cookie
 cookie = "0.18.1"
@@ -109,13 +109,13 @@ if let Some(cookie) = cookies.get("session-id") {
 
 ```toml
 # Для signed cookies
-volga = { version = "0.15", features = ["signed-cookie", "di"] }
+volga = { version = "0.16", features = ["signed-cookie", "di"] }
 
 # Для private cookies
-volga = { version = "0.15", features = ["private-cookie", "di"] }
+volga = { version = "0.16", features = ["private-cookie", "di"] }
 
 # Для всех cookies
-volga = { version = "0.15", features = ["cookie-full", "di"] }
+volga = { version = "0.16", features = ["cookie-full", "di"] }
 ```
 
 ### Регистрация секретных ключей

@@ -8,7 +8,7 @@ While you are learning or prototyping, turn on `full`:
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["full"] }
+volga = { version = "0.16", features = ["full"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 ```
@@ -54,8 +54,8 @@ Features add up, so the ones outside `full` go next to it:
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["full", "auth-full", "macros"] }
+volga = { version = "0.16", features = ["full", "auth-full", "macros"] }
 
 [dev-dependencies]
-volga = { version = "0.15", features = ["test"] }
+volga = { version = "0.16", features = ["test"] }
 ```

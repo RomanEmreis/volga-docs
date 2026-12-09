@@ -316,7 +316,7 @@ async fn main() -> std::io::Result<()> {
 Чтобы включить эту возможность, убедитесь, что фича `problem-details` активирована в `Cargo.toml` вашего приложения:
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["problem-details"] }
+volga = { version = "0.16", features = ["problem-details"] }
 ```
 Затем вы можете вернуть структуру [`Problem`](https://docs.rs/volga/latest/volga/error/problem/struct.Problem.html) из обработчика запроса:
 ```rust compile

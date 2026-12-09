@@ -6,7 +6,7 @@ If you're not using the `full` feature set, enable the `di` feature in your `Car
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["di"] }
+volga = { version = "0.16", features = ["di"] }
 ```
 
 ## Lifetimes at a Glance
@@ -102,7 +102,7 @@ async fn main() -> std::io::Result<()> {
 ### Factory rules
 
 * **A factory without arguments returns `T`:** `add_scoped_factory(|| Cache::new())`.
-* **A factory with arguments returns `Result<T, volga::di::error::Error>`**, so the example above wraps its value in `Ok(..)`. The arguments are resolved before the call, and building the service may still fail. Returning a plain `T` from such a factory does not compile, and the error does not mention the return type.
+* **A factory with arguments returns `Result<T, volga::di::error::Error>`**, so the example above wraps its value in `Ok(..)`. The arguments are resolved before the call, and building the service may still fail. Returning a plain `T` from such a factory does not compile: the error says the closure is not a factory, and its notes give these rules.
 * **Up to five arguments.** An argument is anything the container can resolve, normally `Dc<T>`.
 * **A `Container` argument declares nothing**, so a factory that takes it is left out of the [startup check](#the-graph-is-checked-at-startup). Take the services themselves as `Dc<T>` instead.
 

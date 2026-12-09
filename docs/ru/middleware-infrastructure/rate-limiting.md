@@ -11,14 +11,14 @@ Rate limiting — опциональная фича. Включите её в `C
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["rate-limiting"] }
+volga = { version = "0.16", features = ["rate-limiting"] }
 ```
 
 Или включите все фичи сразу:
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["full"] }
+volga = { version = "0.16", features = ["full"] }
 ```
 
 ## Основные концепции

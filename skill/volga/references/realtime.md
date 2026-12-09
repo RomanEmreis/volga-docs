@@ -204,8 +204,12 @@ line. Before 0.15.2 only `data` was split, and only at `\n`, so a `\r` in
 `data` or a line break in `event`, `id` or a comment added fields to the
 event.
 
-For work that should stop when the browser tab closes, combine the stream
-with the `CancellationToken` extractor — see `operations.md`.
+When the browser tab closes, the stream is dropped with the response body,
+so work inside it stops; a task feeding it through a channel sees the
+channel closed (`Sender::closed()`). Do not wait for the request's
+`CancellationToken` there: once the response has started, the token stays
+with the connection, so an HTTP/2 stream reset does not cancel it — see
+`operations.md`.
 
 An endless stream holds its connection open through a graceful shutdown
 until the shutdown timeout closes it. End it as the shutdown starts with the

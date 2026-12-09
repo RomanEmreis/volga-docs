@@ -3,7 +3,7 @@ name: volga
 description: Build, review and debug HTTP services in Rust with the volga web framework — routing, extractors, response macros, middleware, dependency injection, JWT/OAuth 2.1 auth, input validation, rate limiting, TLS, WebSockets, SSE, configuration, graceful shutdown and testing. Use whenever Rust code depends on `volga`, whenever the task is to write or change a volga handler, middleware or `App` setup, and when upgrading such code across volga versions.
 license: MIT
 metadata:
-  volga-version: "0.15.2"
+  volga-version: "0.16.0"
   msrv: "1.90"
   edition: "2024"
   docs: "https://romanemreis.github.io/volga-docs/"
@@ -18,7 +18,7 @@ server configuration. Handlers are plain functions or closures — async, or
 since 0.11.0 synchronous — whose arguments are extractors and whose return
 value is anything that implements `IntoResponse`.
 
-**This skill describes volga 0.15.x.** The 0.9 line changed security
+**This skill describes volga 0.16.x.** The 0.9 line changed security
 defaults and removed a set of `with_default_*` helpers; 0.10.0 rebuilt how
 requests reach middleware, renamed the static file mount and made route
 groups a real scope; 0.10.1 moved a rejected bearer token from `403` to
@@ -54,7 +54,10 @@ decompression and answers a malformed compressed body `400`, panics on an
 empty HMAC secret, and added an opt-in header read timeout; 0.15.2 keeps
 a line break in a server-sent event's value from starting another field,
 and added the Scalar API Reference as an OpenAPI UI and an opt-in warning
-for a request that holds a runtime worker. The
+for a request that holds a runtime worker; 0.16.0 turned the header read
+timeout (30 s) and `TCP_NODELAY` on by default, queues 1024 connections,
+gives each request a `CancellationToken` of its own, and names aws-lc-rs
+for TLS instead of taking the process default. The
 response macros use a **semicolon** before custom headers. Most volga
 code a model has seen predates all of it. The
 [Non-negotiables](#non-negotiables) below are the places where writing
@@ -73,8 +76,9 @@ In an existing project, read `Cargo.toml` before touching anything:
 
 | What you find | What it means |
 |---|---|
-| `volga = "0.15"` or `"0.15.2"` | This skill applies as written — a caret requirement resolves to the newest 0.15.x |
-| `volga = "=0.15.1"` pinned exactly | As written, except the 0.15.2 security fix: `sse::Message` splits `data` at `\n` only and writes `event`, `id` and comments as they are, so a `\r` in `data`, or any line break in the others, starts another field of the event; there is no `with_ui_kind` / `OpenApiUi` / `with_ui_assets_url` / `with_slow_poll_warning`. Upgrade — see 0.15.1 → 0.15.2 in `references/migration.md` |
+| `volga = "0.16"` or `"0.16.0"` | This skill applies as written — a caret requirement resolves to the newest 0.16.x |
+| `volga = "0.15"` or `"0.15.2"` | As written, except the 0.16.0 defaults: no header read timeout unless `with_header_read_timeout` is set; `TCP_NODELAY` off unless `with_no_delay` is called; the listener `run` binds queues 128 connections; a request's `CancellationToken` is its connection's and fires only when the connection fails, not on an HTTP/2 stream reset; the TLS server and `volga-oauth-client` panic with "no process-level CryptoProvider available" when both rustls providers are compiled in; there is no `without_no_delay` / `with_backlog`. Upgrade — see 0.15.x → 0.16.0 in `references/migration.md` |
+| `volga = "=0.15.1"` pinned exactly | As `0.15.2`, and the 0.15.2 security fix: `sse::Message` splits `data` at `\n` only and writes `event`, `id` and comments as they are, so a `\r` in `data`, or any line break in the others, starts another field of the event; there is no `with_ui_kind` / `OpenApiUi` / `with_ui_assets_url` / `with_slow_poll_warning`. Upgrade — see 0.15.1 → 0.15.2 in `references/migration.md` |
 | `volga = "=0.15.0"` pinned exactly | As `=0.15.1`, and the 0.15.1 security fixes: `File::save` / `Field::save` keep the folders of the client's file name, so `../` writes outside the folder; `file!` writes its file name into `Content-Disposition` unescaped, so a name from the request adds parameters; request decompression accepts large-window Brotli and zstd windows up to 128 MiB, and answers a malformed compressed body `500`; an empty HMAC secret is accepted; there is no `with_header_read_timeout` / `ContentDisposition::attachment` / `try_from_secret`. Upgrade — see 0.15.0 → 0.15.1 in `references/migration.md` |
 | `volga = "0.14"` or `"0.14.1"` | As `=0.15.0`, and before 0.15.0: an extractor of your own implements `FromRequestRef` or `FromRequestParts` and is taken by middleware only; a `FromPathArg` type of your own is a bare handler argument; `HttpRequest` may stand anywhere; volga's own `401`, `404`, `405`, `413`, `429` are responses `map_err` and `map_problem` never see, and a scoped `map_err` covers only what was registered after it; `tap_req` takes only `Dc<T>`, and only with `di`; a missing `Header<T>` answers `404`; there is no `map_body` / `Error::with_header`. See 0.14.x → 0.15.0 in `references/migration.md` |
 | `volga = "=0.14.0"` pinned exactly | As 0.14.1, and the 0.14.1 names: a route or group sets `Cache-Control` with `cache_control`, `App` turns on Problem Details with `use_problem_details`, the validated named path is `ValidPath<T>`, and there is no `set_bearer_auth` / `set_oauth` / `set_cache_control` / `set_http2_limits` / `set_decompression_limits`. See 0.14.0 → 0.14.1 in `references/migration.md` |
@@ -163,7 +167,7 @@ reachable from the network, `bind` explicitly.
 
 ## Non-negotiables
 
-Each one is a real difference between 0.15.x and what older code or an
+Each one is a real difference between 0.16.x and what older code or an
 untrained guess produces.
 
 ### 1. Custom headers come after a semicolon
@@ -827,5 +831,6 @@ with `ContentDisposition::attachment(&name)`, never by `format!`.
 - [ ] A middleware replaces the body with `map_body` / `try_map_body` / `try_map_body_async`, not `into_parts` / `from_parts`
 - [ ] No HMAC secret is read with a fallback to `""`; a missing one fails the start, or goes through `try_from_secret` / `try_from_env`
 - [ ] An upload is saved with `save(dir)` or `save_as` on a path you chose, never on one joined with `file.name()`; a `Content-Disposition` comes from `file!` or `ContentDisposition::attachment`
-- [ ] A server clients reach directly, with no proxy that bounds slow clients, sets `with_header_read_timeout`
+- [ ] A proxy or connection pool in front of the server closes idle connections in under 30 s, or the server's `with_header_read_timeout` is raised above its idle timeout
+- [ ] Work that has to finish after the client gives up does not run on the request's `CancellationToken`
 - [ ] `cargo clippy --all-targets` and `cargo fmt --check` are clean

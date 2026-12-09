@@ -355,7 +355,10 @@ is the one-argument shorthand for a minimal document.
 
 ### The client crate (`volga-oauth-client`)
 
-Independent of the server crate — usable from any Tokio program.
+Independent of the server crate — usable from any Tokio program. Its TLS
+names aws-lc-rs itself (0.16.0), so a build that also compiles rustls's
+`ring` provider needs no `CryptoProvider::install_default`; before, the
+first client panicked with "no process-level CryptoProvider available".
 
 <!-- snippet: skip -->
 ```rust
@@ -520,7 +523,11 @@ let config = TlsConfig::new()
 ```
 
 `TlsConfig::from_pem("path/to/certs")` reads `cert.pem` / `key.pem` from a
-directory. `TlsConfig` and `RedirectionConfig` are `#[non_exhaustive]` —
+directory. The server config and the client-certificate verifiers name
+aws-lc-rs themselves (0.16.0): a build that also compiles rustls's `ring`
+provider needs no `CryptoProvider::install_default` (before, `run()`
+panicked without it), and an installed default does not change what volga
+uses. `dev-cert` generates with aws-lc-rs too. `TlsConfig` and `RedirectionConfig` are `#[non_exhaustive]` —
 builders only, no struct literals, no exhaustive matches.
 
 Redirection answers `307` in debug builds and `308` in release, so a cached

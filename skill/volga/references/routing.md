@@ -703,7 +703,7 @@ app.map_get("/whoami", |client: Client| ok!("{}", client.0));
 |---|---|
 | `Dc<T>` | a dependency from the container (feature `di`) |
 | `Config<T>` | a bound configuration section (feature `config`) |
-| `CancellationToken` | cancelled when the client disconnects |
+| `CancellationToken` | cancelled when the client gives up before the request is answered |
 | `ClientIp` | the peer address (`into_inner()` for the `SocketAddr`) |
 | `HostEnv` | content root, index and fallback file settings |
 | `Basic` | parsed `Authorization: Basic` credentials (feature `basic-auth`) |

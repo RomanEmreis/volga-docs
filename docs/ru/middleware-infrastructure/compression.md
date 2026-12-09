@@ -8,13 +8,13 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["compression-full"] }
+volga = { version = "0.16", features = ["compression-full"] }
 ```
 Если вам нужны определенные алгоритмы сжатия, вы можете указать их явно:
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["compression-brotli", "compression-gzip"] }
+volga = { version = "0.16", features = ["compression-brotli", "compression-gzip"] }
 ```
 
 ## Пример использования

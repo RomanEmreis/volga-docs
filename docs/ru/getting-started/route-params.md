@@ -197,7 +197,7 @@ async fn main() -> std::io::Result<()> {
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["uuid"] }
+volga = { version = "0.16", features = ["uuid"] }
 uuid = "1"
 ```
 
