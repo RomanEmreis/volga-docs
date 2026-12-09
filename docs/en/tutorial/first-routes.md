@@ -13,7 +13,7 @@ Add the dependencies to `Cargo.toml`:
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["full"] }
+volga = { version = "0.16", features = ["full"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 ```

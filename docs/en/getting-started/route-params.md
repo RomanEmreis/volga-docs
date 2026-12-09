@@ -197,7 +197,7 @@ The `uuid` feature, part of `full`, makes [`uuid::Uuid`](https://docs.rs/uuid/la
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["uuid"] }
+volga = { version = "0.16", features = ["uuid"] }
 uuid = "1"
 ```
 

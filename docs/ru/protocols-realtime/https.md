@@ -6,10 +6,12 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["tls"] }
+volga = { version = "0.16", features = ["tls"] }
 ```
 
-Клиент, который так и не завершает TLS-рукопожатие, держит соединение открытым. Рукопожатие ограничивает и [таймаут чтения заголовков](/volga-docs/ru/protocols-realtime/http.html#таимаут-чтения-заголовков); по умолчанию он выключен.
+Клиент, который так и не завершает TLS-рукопожатие, держит соединение открытым. Рукопожатие ограничивает и [таймаут чтения заголовков](/volga-docs/ru/protocols-realtime/http.html#таимаут-чтения-заголовков); по умолчанию это 30 секунд.
+
+TLS работает на криптопровайдере aws-lc-rs из `rustls`, который Волга указывает сама. Сборке, в которую через другую зависимость попадает и ring, не нужен `CryptoProvider::install_default()`, а установленный так провайдер не меняет того, что использует Волга.
 
 ## Простой HTTPS сервер
 
@@ -20,7 +22,7 @@ volga = { version = "0.15", features = ["tls"] }
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["tls", "dev-cert"] }
+volga = { version = "0.16", features = ["tls", "dev-cert"] }
 ```
 
 Затем, в файле `main.rs` вы можете включить сертификаты разработки с помощью метода [`with_dev_cert()`](https://docs.rs/volga/latest/volga/tls/struct.TlsConfig.html#method.with_dev_cert).

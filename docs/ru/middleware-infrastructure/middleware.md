@@ -8,7 +8,7 @@ Middleware это код, который выполняется для кажд�
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["middleware"] }
+volga = { version = "0.16", features = ["middleware"] }
 ```
 
 ## Выбор метода

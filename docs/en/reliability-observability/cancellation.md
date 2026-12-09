@@ -67,8 +67,15 @@ This feature could help save a lot of computing resources, preventing long-runni
 
 ## When the Token Is Cancelled
 
-A request's token belongs to its connection: it is cancelled when the connection fails — the client went away — and when a [graceful shutdown](/volga-docs/en/reliability-observability/graceful-shutdown.html#shutdown-timeout) runs out of time and closes the connection. A shutdown that has just started does not cancel it, since requests in flight are still answered; a handler that should wind down with the server takes a [`ShutdownHandle`](/volga-docs/en/reliability-observability/graceful-shutdown.html#ending-long-lived-responses) instead.
+Each request has a token of its own. It is cancelled when:
 
-The handler is dropped along with its connection, so the token matters most for work that outlives the handler: a task it spawned, or a [`blocking`](/volga-docs/en/advanced-patterns/blocking.html#cancellation) body checking `is_cancelled()` as it goes. Cancelling the token from a handler notifies its clones and closes nothing.
+* the client gives up on the request before it is answered: it closes the connection or, over HTTP/2, resets the request's stream. Volga drops the handler then, and the token tells the work it handed off;
+* the connection fails, or a [graceful shutdown](/volga-docs/en/reliability-observability/graceful-shutdown.html#shutdown-timeout) runs out of time and closes it.
+
+A shutdown that has just started does not cancel it, since requests in flight are still answered; a handler that should wind down with the server takes a [`ShutdownHandle`](/volga-docs/en/reliability-observability/graceful-shutdown.html#ending-long-lived-responses) instead.
+
+Once the request is answered, its token stays with the connection: work handed off with it runs until the connection fails or a shutdown timeout closes it. The body of a streamed response is not watched. When its client goes away, the body is dropped, and what feeds it learns that through it: a stream built in the response stops with it, and a task sending through a channel sees the channel closed.
+
+The token matters most for work that outlives the handler: a task it spawned, or a [`blocking`](/volga-docs/en/advanced-patterns/blocking.html#cancellation) body checking `is_cancelled()` as it goes. A middleware and the handler of one request get the same token, and a request that never takes it does not create one. Cancelling the token from a handler notifies its clones and closes nothing.
 
 [Here](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html) you can find some additional information about `CancellationToken`.

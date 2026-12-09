@@ -70,9 +70,10 @@ App::new()
     .with_max_connections(Limit::Limited(1_000))
     .with_max_header_count(Limit::Limited(64))
     .with_max_header_list_size(Limit::Limited(16 * 1024))   // Unlimited panics
-    .with_header_read_timeout(Limit::Limited(Duration::from_secs(10)))   // off by default (0.15.1)
+    .with_header_read_timeout(Limit::Limited(Duration::from_secs(10)))   // default 30 s (0.16.0)
     .with_http2_limits(|l| l /* ... */)
-    .with_no_delay()
+    .without_no_delay()         // TCP_NODELAY is on by default (0.16.0)
+    .with_backlog(4096)         // default 1024 (0.16.0)
     .without_greeter()          // no startup banner
 ```
 
@@ -88,11 +89,30 @@ bounds the TLS handshake and the bytes a server with HTTP/1 and HTTP/2 (or
 WebSockets) reads to tell the protocol, and closes an HTTP/1 keep-alive
 connection idle that long; it does not run while a handler works or a body
 is read, nor on HTTP/2 past its preface. `[server] header_read_timeout_secs`
-sets it from a config file (`0` = none). **Off by default**:
-hyper creates and registers a timer per request head on the runtime's
-locked timer wheel, which halved a plain-text HTTP/1 benchmark at ~1M RPS.
-Set it when clients reach the server directly; behind a proxy that bounds
-slow clients it is not needed. `Limit::Limited(Duration::ZERO)` panics.
+sets it from a config file (`0` = none). **30 seconds by default** since
+0.16.0 (`Limit::Default`); 0.15.x shipped it off, because hyper before
+1.13.1 registered a new timer per request head on the runtime's locked
+timer wheel and halved a plain-text HTTP/1 benchmark at ~1M RPS. With hyper
+1.13.1 it costs ~2.8% of that benchmark, ~280 ns per request. A proxy or
+pool that keeps idle connections longer than 30 s races the server's close:
+keep its idle timeout lower (nginx `upstream` `keepalive_timeout` is 60 s by
+default) or raise the server's. `Limit::Unlimited` turns it off, behind a
+proxy that bounds slow clients itself. `Limit::Limited(Duration::ZERO)`
+panics.
+
+`TCP_NODELAY` is on by default (0.16.0): a small write that follows another
+(an SSE event, a streamed chunk, a WebSocket frame) no longer waits up to
+~40 ms for the peer's delayed ACK. `without_no_delay()` turns it off;
+`with_no_delay()` turns it back on. `run()` sets it on the listener where
+accepted sockets inherit it (Linux, Android, Apple), else on each
+connection.
+
+`with_backlog(n)` (0.16.0) sets the queue of connections waiting to be
+accepted on the listener `run()` binds — 1024 by default, capped by the
+kernel (`net.core.somaxconn`, `kern.ipc.somaxconn`, 128 on macOS). A full
+queue drops new connections and their clients retry after a second or more.
+A listener passed to `run_with_listener` / `run_with_std_listener` keeps
+the backlog it was created with. Neither has a config file key.
 
 `without_implicit_head()` is **removed** in 0.10.0. A `GET` route answers
 `HEAD` itself rather than through a second bare route, so there is nothing
@@ -183,12 +203,19 @@ app.map_get("/long-task", |token: CancellationToken| async move {
 });
 ```
 
-The token is cancelled when the connection fails (the client disconnected)
-and when a graceful shutdown's timeout closes the connection — not when a
-shutdown merely starts. This is Tokio's `CancellationToken`, so
-`is_cancelled()` polling works too. The handler is dropped with its
-connection, so the token matters most for work that outlives it: a spawned
-task, or a `blocking` body, which is never cancelled for you:
+Each request has a token of its own (0.16.0), a child of its connection's.
+It is cancelled when the client gives up before the request is answered —
+closes the connection or, over HTTP/2, resets the stream, which drops the
+handler — and when the connection fails or a graceful shutdown's timeout
+closes it; not when a shutdown merely starts. Once the request is answered,
+the token stays with the connection. A streamed body is not watched: when
+its client goes, the body is dropped and its producer sees that (a closed
+channel), not the token. A middleware and the handler of one request share
+the token; a request that never takes it makes none. Before 0.16.0 it was
+the connection's token and missed an HTTP/2 stream reset. This is Tokio's
+`CancellationToken`, so `is_cancelled()` polling works too. The token
+matters most for work that outlives the handler: a spawned task, or a
+`blocking` body, which is never cancelled for you:
 
 ```rust
 use volga::{CancellationToken, blocking};
@@ -346,7 +373,7 @@ otherwise. Debug builds only.
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.15", features = ["test"] }
+volga = { version = "0.16", features = ["test"] }
 ```
 
 ```rust

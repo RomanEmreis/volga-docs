@@ -14,7 +14,7 @@ The tokens they obtain can also be sender-constrained with [`Dpop`](https://docs
 
 ```toml
 [dependencies]
-volga-oauth-client = { version = "0.15" }
+volga-oauth-client = { version = "0.16" }
 ```
 
 ### Feature flags
@@ -31,6 +31,8 @@ At least one of `http1` / `http2` must be enabled.
 ::: info
 `private-key-jwt` and `dpop` are off by default because they are the only parts of the crate that need a JWS signing backend (`jsonwebtoken` on `aws-lc-rs`). Every grant, the secret-based authentication methods and public clients work without them.
 :::
+
+TLS runs on the aws-lc-rs crypto provider of `rustls`, which the client names itself. A build that also compiles ring, through another dependency, needs no `CryptoProvider::install_default()`.
 
 ## Discovery
 

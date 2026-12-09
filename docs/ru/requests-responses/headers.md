@@ -167,7 +167,7 @@ Received x-api-key: 123-321
 Атрибут [`http_header`](https://docs.rs/volga/latest/volga/headers/attr.http_header.html) является частью дополнительной фичи `macros`.
 Убедитесь, что она включена в вашем `Cargo.toml`:
 ```toml
-volga = { version = "0.15", features = ["macros"] }
+volga = { version = "0.16", features = ["macros"] }
 ```
 :::
 

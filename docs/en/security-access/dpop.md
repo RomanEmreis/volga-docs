@@ -6,7 +6,7 @@ Available behind the `dpop` feature of `volga-oauth-client`:
 
 ```toml
 [dependencies]
-volga-oauth-client = { version = "0.15", features = ["dpop"] }
+volga-oauth-client = { version = "0.16", features = ["dpop"] }
 ```
 
 ::: info

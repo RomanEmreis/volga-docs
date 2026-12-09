@@ -8,11 +8,11 @@ Volga's [`TestServer`](https://docs.rs/volga/latest/volga/test/struct.TestServer
 
 ```toml
 [dependencies]
-volga = { version = "0.15", features = ["full"] }
+volga = { version = "0.16", features = ["full"] }
 tokio = { version = "1", features = ["full"] }
 
 [dev-dependencies]
-volga = { version = "0.15", features = ["test"] }
+volga = { version = "0.16", features = ["test"] }
 ```
 
 ## Share the Routes Between `main` and the Tests
