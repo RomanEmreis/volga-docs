@@ -153,24 +153,33 @@ async fn small_bodies_only() {
 [`graceful_shutdown()`](https://docs.rs/volga/latest/volga/test/struct.TestServer.html#method.graceful_shutdown) завершает сервер так же, как [`ShutdownHandle`](/volga-docs/ru/reliability-observability/graceful-shutdown.html), и возвращается, когда вернулся `run`, с тем, что он вернул. Запросы в работе завершаются, соединения закрываются по мере простоя, а те, что ещё заняты, когда истекает таймаут завершения, закрываются принудительно:
 
 ```rust compile features="full test"
-use std::time::Duration;
-use volga::{App, test::TestServer};
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Notify;
+use volga::{App, ShutdownHandle, test::TestServer};
 
 #[tokio::test]
 async fn a_request_in_flight_finishes() {
+    let started = Arc::new(Notify::new());
+    let handler_started = started.clone();
+
     let server = TestServer::builder()
-        .configure(|app: App| app.with_shutdown_timeout(Duration::from_secs(1)))
-        .setup(|app| {
-            app.map_get("/slow", || async {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                "done"
+        .configure(|app: App| app.with_shutdown_timeout(Duration::from_secs(5)))
+        .setup(move |app| {
+            app.map_get("/slow", move |shutdown: ShutdownHandle| {
+                let started = handler_started.clone();
+                async move {
+                    started.notify_one();
+                    // Still in flight when the shutdown starts
+                    shutdown.cancelled().await;
+                    "done"
+                }
             });
         })
         .build()
         .await;
 
     let request = tokio::spawn(server.client().get(server.url("/slow")).send());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    started.notified().await;
 
     server.graceful_shutdown().await.unwrap();
 
@@ -178,6 +187,8 @@ async fn a_request_in_flight_finishes() {
     assert_eq!(response.text().await.unwrap(), "done");
 }
 ```
+
+Обработчик сообщает тесту, что начал работу, и сам ждёт завершения через `ShutdownHandle`, поэтому запрос остаётся в работе, когда завершение начинается, как бы медленно ни работала машина.
 
 * **Он ждёт столько, сколько длится завершение**, без собственного таймаута, поэтому зависшее завершение видно как зависший тест. Тест, который оставляет работу, например обработчик, который так и не отвечает, или незакрытый WebSocket, задаёт короткий таймаут завершения в `configure`, как выше.
 * **Он возвращает ошибку, которую вернул `run`**, например приложение отказалось запускаться, потому что обработчик принимает `Dc<T>`, который никто не зарегистрировал.

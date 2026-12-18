@@ -153,24 +153,33 @@ async fn small_bodies_only() {
 [`graceful_shutdown()`](https://docs.rs/volga/latest/volga/test/struct.TestServer.html#method.graceful_shutdown) shuts the server down the way a [`ShutdownHandle`](/volga-docs/en/reliability-observability/graceful-shutdown.html) does, and returns once `run` has returned, with what it returned. The requests in flight finish, the connections close as they go idle, and those still busy when the shutdown timeout runs out are closed:
 
 ```rust compile features="full test"
-use std::time::Duration;
-use volga::{App, test::TestServer};
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Notify;
+use volga::{App, ShutdownHandle, test::TestServer};
 
 #[tokio::test]
 async fn a_request_in_flight_finishes() {
+    let started = Arc::new(Notify::new());
+    let handler_started = started.clone();
+
     let server = TestServer::builder()
-        .configure(|app: App| app.with_shutdown_timeout(Duration::from_secs(1)))
-        .setup(|app| {
-            app.map_get("/slow", || async {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                "done"
+        .configure(|app: App| app.with_shutdown_timeout(Duration::from_secs(5)))
+        .setup(move |app| {
+            app.map_get("/slow", move |shutdown: ShutdownHandle| {
+                let started = handler_started.clone();
+                async move {
+                    started.notify_one();
+                    // Still in flight when the shutdown starts
+                    shutdown.cancelled().await;
+                    "done"
+                }
             });
         })
         .build()
         .await;
 
     let request = tokio::spawn(server.client().get(server.url("/slow")).send());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    started.notified().await;
 
     server.graceful_shutdown().await.unwrap();
 
@@ -178,6 +187,8 @@ async fn a_request_in_flight_finishes() {
     assert_eq!(response.text().await.unwrap(), "done");
 }
 ```
+
+The handler tells the test it has started and then waits for the shutdown itself through `ShutdownHandle`, so the request is in flight when the shutdown begins, however slow the machine.
 
 * **It waits as long as the shutdown takes**, with no timeout of its own, so a shutdown that hangs shows as a test that hangs. A test that leaves work running, such as a handler that never answers or a WebSocket it does not close, sets a short shutdown timeout in `configure`, as above.
 * **It returns the error `run` returned**, such as an app that refused to start because a handler takes a `Dc<T>` nobody registered.
