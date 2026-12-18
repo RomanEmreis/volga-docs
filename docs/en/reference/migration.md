@@ -1,11 +1,26 @@
 # Migration
 
-The guides describe the current release, **0.16**. This page lists what changes when you upgrade, newest release first. Each release separates two kinds of change:
+The guides describe the current release, **0.17**. This page lists what changes when you upgrade, newest release first. Each release separates two kinds of change:
 
 * **Does not compile**: the compiler finds every place for you, and the message usually names the fix.
 * **Compiles, answers differently**: nothing flags these, so search your code, tests and clients for them.
 
 To upgrade across several releases, read every section between your version and the current one. Releases before 0.10 are in the [CHANGELOG](https://github.com/RomanEmreis/volga/blob/main/CHANGELOG.md). The [agent skill](/volga-docs/en/agent-skill.html) carries the same notes, so a coding agent can do the upgrade for you.
+
+## 0.17.0
+
+The server checks `Host`, the static file server evaluates every precondition and serves ranges, and `http` 1.6 refuses non-ASCII header values given as strings. Nothing stops compiling.
+
+**Compiles, answers differently:**
+
+* An HTTP/1.1 request without `Host`, with more than one `Host` header, or with a `Host` that is empty or holds a userinfo, a path, whitespace or a non-ASCII byte is answered `400` before any middleware runs. Check clients that are not browsers or common HTTP libraries, such as health checks written against a raw socket or embedded devices. [`without_host_validation()`](/volga-docs/en/protocols-realtime/http.html#the-host-header), or `host_validation = false` in `[server]`, turns the check off. The HTTPS redirection port also answers `400` to a `Host` whose host is empty, such as `:8080`.
+* The static file server answers `412` when `If-Match` or `If-Unmodified-Since` fails; it ignored both. Its tags are weak, so `If-Match` with a file's `ETag` fails: send `*`, or the date in `If-Unmodified-Since`. `If-None-Match: *` is answered `304` for a file that exists.
+* The static file server answers a `GET` for one byte range with `206`, and one past the end of the file with `416`, and serves every file with `Accept-Ranges: bytes` and a `Content-Length`. See [Range Requests](/volga-docs/en/middleware-infrastructure/static-files.html#range-requests).
+* The compression middleware drops `Range` and `If-Range` from a request whose response it re-encodes, so the client is sent the whole compressed body. A response negotiated as `identity` keeps `Content-Length` and `Accept-Ranges`, which the middleware used to remove.
+* Volga requires `http` 1.6, whose string conversions refuse non-ASCII. A header value given as a string, in the list of a response macro, through `try_insert_raw_header` or as `Header::try_from(&str)`, fails on such text where 0.16 sent it. Search for header values built from user input or from text in other languages; encode them, or build the value with `HeaderValue::from_bytes`. See [Writing Response Headers](/volga-docs/en/requests-responses/headers.html#writing-response-headers).
+* `with_protocols()` of a WebSocket connection selects the first of its protocols that the client offers. Before, a protocol after the first was compared only with some of the client's values, so a protocol both sides support could be missed.
+
+**New:** [`file!` with a `RangeRequest`](/volga-docs/en/requests-responses/files.html#ranges) answers ranges; [slots](/volga-docs/en/advanced-patterns/di.html#slots), `add_scoped_slot::<T>()` and `Slot<T>`, replace a hand-written `OnceLock` scoped service; [static files under a prefix with a parameter](/volga-docs/en/middleware-infrastructure/static-files.html#a-parameter-in-the-prefix), `app.group("/{tenant}", ..)`, which used to be refused at startup; [`with_max_local_streams()`](/volga-docs/en/protocols-realtime/http.html#http-2-streams-in-the-connection-s-task), experimental, runs HTTP/2 streams in their connection's task; [`TestServer::graceful_shutdown()`](/volga-docs/en/reliability-observability/testing.html#testing-the-shutdown) tests the shutdown itself, while `shutdown()` stops the server at once, as it always did.
 
 ## 0.16.0
 

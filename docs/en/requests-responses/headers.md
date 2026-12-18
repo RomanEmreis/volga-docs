@@ -163,7 +163,7 @@ The struct has to be **unit-like**. A typed header is its name — the value it 
 The [`http_header`](https://docs.rs/volga/latest/volga/headers/attr.http_header.html) macro is part of the optional `macros` feature.
 Make sure to enable it in your `Cargo.toml`:
 ```toml
-volga = { version = "0.16", features = ["macros"] }
+volga = { version = "0.17", features = ["macros"] }
 ```
 :::
 
@@ -188,6 +188,10 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 This approach combines response content and headers succinctly, making your code more readable and maintainable.
+
+::: warning A header value given as a string is ASCII
+A value given as a string, in the list of a response macro, through `try_insert_raw_header` or as `Header::try_from(&str)`, may hold only ASCII. One with other characters, such as `("x-name", "résumé")`, makes the macro return an error instead of the response. Encode such a value, as `ContentDisposition::attachment` does for a file name with `filename*` (RFC 8187), or build the `HeaderValue` from bytes with `HeaderValue::from_bytes` when the client expects raw UTF-8.
+:::
 
 Execute the following `curl` command to see the headers in action:
 ```bash

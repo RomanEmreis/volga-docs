@@ -535,7 +535,10 @@ redirect cannot pin a development machine. The `Location` is built from the
 host the request was addressed to — read from the request target first and
 `Host` second, which is the only order that finds anything over HTTP/2 — with
 the HTTPS port substituted. A request with no usable host (none, more than
-one `Host`, or an invalid one) is answered `400`.
+one `Host`, or an invalid one) is answered `400`; since 0.17.0 the
+redirection reads `Host` through the same check as the application port, so
+it refuses what that port refuses, and a `Host` with an empty host (`:8080`)
+too.
 
 Three 0.10.1 fixes here, all of which looked like "the redirect just does not
 happen": with the `http2` feature on (`full` includes it) the redirect

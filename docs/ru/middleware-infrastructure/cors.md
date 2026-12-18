@@ -6,7 +6,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["middleware"] }
+volga = { version = "0.17", features = ["middleware"] }
 ```
 
 ## Базовая настройка  

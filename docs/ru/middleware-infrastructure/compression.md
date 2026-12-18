@@ -8,13 +8,13 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["compression-full"] }
+volga = { version = "0.17", features = ["compression-full"] }
 ```
 Если вам нужны определенные алгоритмы сжатия, вы можете указать их явно:
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["compression-brotli", "compression-gzip"] }
+volga = { version = "0.17", features = ["compression-brotli", "compression-gzip"] }
 ```
 
 ## Пример использования
@@ -84,5 +84,11 @@ async fn main() -> std::io::Result<()> {
 При получении запроса middleware сжатия проверяет HTTP-заголовок `Accept-Encoding`, чтобы определить подходящий алгоритм сжатия, учитывая, при этом, доступность требуемой функции и q-value (q-factor), если предоставлено несколько вариантов. Затем middleware сжимает тело ответа с помощью выбранного алгоритма и устанавливает HTTP-заголовок `Content-Encoding` соответствующим образом.
 
 Если заголовок `Accept-Encoding` указывает неподдерживаемый сервером алгоритм, запрос отклоняется с [`406 Not Acceptable`](https://developer.mozilla.org/ru/docs/Web/HTTP/Status/406). Отказ — это ошибка с `Vary` и `Accept-Encoding` в качестве [заголовков ошибки](/volga-docs/ru/reliability-observability/errors.html#заголовки-ошибки), поэтому его оформляют `map_err` и `map_problem`.
+
+### Диапазоны
+
+Диапазон считает байты ответа в том виде, в каком они хранятся, поэтому его нельзя отдать из тела, которое middleware перекодирует. Сжимая ответ, оно убирает из запроса `Range` и `If-Range` до того, как выполнится обработчик, и клиент получает всё сжатое тело, без `Content-Length` и `Accept-Ranges`. Клиент, продолжающий сжатую загрузку, начинает заново, а не дописывает к уже полученному чужие байты.
+
+Ответ, согласованный как `identity`, который браузер просит, загружая `<video>`, сохраняет `Content-Length` и `Accept-Ranges`, а `206` от [статического файла](/volga-docs/ru/middleware-infrastructure/static-files.html#запросы-диапазонов) или [`file!`](/volga-docs/ru/requests-responses/files.html#диапазоны) проходит как есть.
 
 Полный пример можно посмотреть [здесь](https://github.com/RomanEmreis/volga/blob/main/examples/compression/src/main.rs)

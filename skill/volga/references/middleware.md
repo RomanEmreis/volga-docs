@@ -319,6 +319,11 @@ before any output: Brotli to RFC 7932 (16 MiB; a large-window stream is
 within 8 MiB up to level 19; `--ultra` levels 20 to 22 and `--long` do not, so
 clients must not compress request bodies with them.
 
+Since 0.17.0 compression drops `Range` and `If-Range` from a request whose
+response it re-encodes, so the client gets the whole compressed body
+(`200`); an `identity` response keeps `Content-Length` and `Accept-Ranges`,
+which it used to remove, and a `206` passes through.
+
 ## Static files (feature `static-files`)
 
 ```rust
@@ -356,9 +361,14 @@ What follows from the mount being middleware:
 * **`static-files` implies `middleware`.**
 
 Mount under a group prefix to keep files to one part of the URL space —
-`app.group("/static", |g| g.use_static_files())`. The prefix must be
-**literal**: `group("/{tenant}", ..)` serves nothing and warns at startup.
-It is compared with the **decoded** segments of a request, as the router
+`app.group("/static", |g| g.use_static_files())`. Since 0.17.0 the prefix
+may carry a parameter: `group("/{tenant}", ..)` serves one content root for
+every value (`/acme/app.css` -> `app.css`), the group's `filter` /
+`authorize` read it through `Path<T>` / `NamedPath<T>` around a file, and
+the path parameters there are the prefix's alone. At the top level it claims
+every path with a segment, ahead of routes — filter to known tenants or put
+a literal in front (`/t/{tenant}`); asset URLs must carry the tenant. A
+catch-all prefix (`/files/{*rest}`) is refused with a warning. It is compared with the **decoded** segments of a request, as the router
 compares a route's (0.13.0), so write it as its text — `"/docs v1"`, never
 `"/docs%20v1"`, which panics at registration.
 The group's middleware wraps the files; the group's **CORS policy does
@@ -438,6 +448,21 @@ App::new().with_host_env(|env| env
 Narrow `CacheControl::ASSET` and assets start revalidating — that is when
 `ETagSource::Content` is worth its read. Getters: `asset_etag()` /
 `shell_etag()`.
+
+Preconditions follow RFC 9110 Section 13.2.2 (0.17.0): a failed `If-Match` /
+`If-Unmodified-Since` is `412`, then `If-None-Match` / `If-Modified-Since`
+are `304`, then `Range`. The tags are weak and `If-Match` compares strongly,
+so `If-Match` holds for `*` alone — send the date in `If-Unmodified-Since`;
+`If-None-Match: *` is `304` for any existing file.
+
+Ranges (0.17.0): every file carries `Accept-Ranges: bytes` and
+`Content-Length`; a `GET` for one range (`bytes=0-1023`, `bytes=1024-`,
+`bytes=-512`) is `206` with `Content-Range`, one past the end `416` with
+`Content-Range: bytes */<len>`; several ranges, another unit, a bad
+`Range`, `HEAD` or an empty file get the whole file, `200`. `If-Range`
+holds only for the exact `Last-Modified` date (the weak `ETag` never
+matches strongly). For a handler, see the ranged `file!` in
+`references/responses.md`.
 
 ## Rate limiting (feature `rate-limiting`)
 

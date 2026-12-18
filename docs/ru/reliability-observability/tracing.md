@@ -7,7 +7,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["tracing"] }
+volga = { version = "0.17", features = ["tracing"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 ```

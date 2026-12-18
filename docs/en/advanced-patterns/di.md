@@ -6,7 +6,7 @@ If you're not using the `full` feature set, enable the `di` feature in your `Car
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["di"] }
+volga = { version = "0.17", features = ["di"] }
 ```
 
 ## Lifetimes at a Glance
@@ -16,6 +16,7 @@ volga = { version = "0.16", features = ["di"] }
 | Singleton | one for the whole application | `add_singleton(value)` |
 | Scoped | one per request, shared by the handler and its middleware | `add_scoped_factory(f)`, `add_scoped_default::<T>()`, `add_scoped::<T>()` |
 | Transient | a new one every time it is resolved | `add_transient_factory(f)`, `add_transient_default::<T>()`, `add_transient::<T>()` |
+| [Slot](#slots) | one per request, filled by a middleware | `add_scoped_slot::<T>()` |
 
 `T` must be [`Send`](https://doc.rust-lang.org/std/marker/trait.Send.html) and [`Sync`](https://doc.rust-lang.org/std/marker/trait.Sync.html), since one instance can serve several requests at once.
 
@@ -170,6 +171,45 @@ A transient service is built anew **every time it is resolved**, even twice in o
 
 A transient resolved through [`Container::resolve`](https://docs.rs/volga/latest/volga/di/struct.Container.html#method.resolve) is moved out of the container rather than cloned, which is worth knowing for a type whose `Clone` or `Drop` has side effects.
 
+## Slots
+
+A value a middleware works out for the request, such as the session it loads or the tenant it resolves, reaches the handler through a slot. [`add_scoped_slot::<T>()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.add_scoped_slot) registers one: the container never builds `T`, a middleware fills it once per request through the [`Slot<T>`](https://docs.rs/volga/latest/volga/di/struct.Slot.html) extractor, and the handler reads it as `Dc<T>`, as it reads any scoped service:
+
+```rust compile
+use volga::{App, di::{Dc, Slot}, headers::HttpHeaders, middleware::Next, ok};
+
+struct Session {
+    user: String,
+}
+
+async fn load_session(headers: &HttpHeaders) -> Session {
+    // e.g. a database or a cache lookup
+    let user = headers.get_raw("x-user").and_then(|v| v.to_str().ok()).unwrap_or("guest");
+    Session { user: user.into() }
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new();
+
+    app.add_scoped_slot::<Session>();
+
+    app.with(|headers: HttpHeaders, slot: Slot<Session>, next: Next| async move {
+        slot.fill(load_session(&headers).await)?;
+        next.await
+    });
+
+    // GET /me with `x-user: alice` -> hello, alice
+    app.map_get("/me", |session: Dc<Session>| async move { ok!("hello, {}", session.user) });
+
+    app.run().await
+}
+```
+
+* **A read before the fill is an error.** `Dc<T>` answers `500` and leaves the slot empty, so a fill further down the pipeline still goes in. Take `Option<Dc<T>>` where the slot may stay empty, such as for a request without a session.
+* **A slot is filled once.** A second `fill` returns an error.
+* **The [startup check](#the-graph-is-checked-at-startup) knows slots.** `App::run` refuses to start when a registered service depends on a slot, which the container could never build it from, and when a `Slot<T>` fills a type registered with another lifetime.
+
 ## Changing a Dependency
 
 A [`Dc<T>`](https://docs.rs/volga/latest/volga/di/dc/struct.Dc.html) is a handle on an instance the container shares, so it gives `&T` and never `&mut T`. A **singleton** is shared by every request the app serves, and a **scoped** service by everything that resolves it during one request — the handler and its middleware alike. State that handlers change lives inside `T`, behind interior mutability, and `T`'s methods change it through `&self`:
@@ -309,5 +349,6 @@ app.with(|cache: Dc<InMemoryCache>, next: Next| async move {
 - **Singleton**: Shared instance across the entire application lifecycle.
 - **Scoped**: New instance for each HTTP request.
 - **Transient**: New instance for every injection request.
+- **Slot**: One value per request, filled by a middleware and read as `Dc<T>`.
 
 For more advanced examples, check out the [this](https://github.com/RomanEmreis/volga/blob/main/examples/dependency_injection/src/main.rs).

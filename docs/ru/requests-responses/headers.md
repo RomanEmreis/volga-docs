@@ -167,7 +167,7 @@ Received x-api-key: 123-321
 Атрибут [`http_header`](https://docs.rs/volga/latest/volga/headers/attr.http_header.html) является частью дополнительной фичи `macros`.
 Убедитесь, что она включена в вашем `Cargo.toml`:
 ```toml
-volga = { version = "0.16", features = ["macros"] }
+volga = { version = "0.17", features = ["macros"] }
 ```
 :::
 
@@ -190,6 +190,10 @@ async fn main() -> std::io::Result<()> {
    app.run().await
 }
 ```
+
+::: warning Значение заголовка, заданное строкой, — это ASCII
+Значение, заданное строкой, в списке макроса ответа, через `try_insert_raw_header` или как `Header::try_from(&str)`, может содержать только ASCII. Значение с другими символами, например `("x-name", "résumé")`, заставляет макрос вернуть ошибку вместо ответа. Кодируйте такое значение, как `ContentDisposition::attachment` кодирует имя файла в `filename*` (RFC 8187), или соберите `HeaderValue` из байтов через `HeaderValue::from_bytes`, если клиент ждёт сырой UTF-8.
+:::
 
 Пример запроса:
 ```bash

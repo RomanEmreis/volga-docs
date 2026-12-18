@@ -64,6 +64,7 @@ If a value cannot be read (a missing query field, a body that is not valid JSON,
 | `Cookies`, `SignedCookies`, `PrivateCookies` | cookies (features `cookie`, `signed-cookie`, `private-cookie`) | [Cookies](/volga-docs/en/requests-responses/cookie.html) |
 | `Method`, `Uri` | the request's method and URI | |
 | `ClientIp` | the client's address | |
+| `RangeRequest` | the `Range` and `If-Range` of a `GET` | [Working with Files](/volga-docs/en/requests-responses/files.html#ranges) |
 | `Bearer`, `Basic`, `Authenticated<T>` | credentials and verified claims (feature `auth`) | [Authentication](/volga-docs/en/security-access/auth.html) |
 
 ### From the Application
@@ -71,6 +72,7 @@ If a value cannot be read (a missing query field, a body that is not valid JSON,
 | Type | Gives | Page |
 |---|---|---|
 | `Dc<T>` | a service from the DI container (feature `di`) | [Dependency Injection](/volga-docs/en/advanced-patterns/di.html) |
+| `Slot<T>` | a value of the request for a middleware to fill (feature `di`) | [Dependency Injection](/volga-docs/en/advanced-patterns/di.html#slots) |
 | `Config<T>` | a section of the configuration file (feature `config`) | [Configuration Files](/volga-docs/en/middleware-infrastructure/config-files.html) |
 | `CancellationToken` | a signal that the client has gone | [Request Cancellation](/volga-docs/en/reliability-observability/cancellation.html) |
 | `ShutdownHandle` | a way to stop the server from a handler | [Graceful Shutdown](/volga-docs/en/reliability-observability/graceful-shutdown.html) |

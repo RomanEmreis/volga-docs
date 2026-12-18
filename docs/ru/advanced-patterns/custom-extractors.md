@@ -180,38 +180,35 @@ async fn main() -> std::io::Result<()> {
 
 ## Асинхронная работа
 
-`from_head` синхронный: чтение заголовочной части ничего не ждёт и само ничего не выделяет. Если значение требует запроса к базе данных или кешу, ожиданием занимается middleware. Результат оно передаёт через [scoped-сервис](/volga-docs/ru/advanced-patterns/di.html), у которого на каждый запрос свой экземпляр, а экстрактор читает его оттуда:
+`from_head` синхронный: чтение заголовочной части ничего не ждёт и само ничего не выделяет. Если значение требует запроса к базе данных или кешу, ожиданием занимается middleware. Результат оно передаёт через [слот](/volga-docs/ru/advanced-patterns/di.html#слоты), значение на запрос, которое middleware заполняет, а экстрактор читает:
 
 ```rust compile
-use std::sync::OnceLock;
-use volga::{App, di::{Dc, Dependencies}, error::Error, headers::HttpHeaders, middleware::Next, ok};
+use volga::{App, di::{Dc, Dependencies, Slot}, error::Error, headers::HttpHeaders, middleware::Next, ok};
 use volga::http::{FromRequestHead, RequestHead, StatusCode};
 
-#[derive(Clone)]
+// One per request: the middleware fills it, the extractor reads it
 struct Session {
     user: String,
 }
 
-// Один на запрос: middleware заполняет, экстрактор читает
-#[derive(Default)]
-struct SessionSlot(OnceLock<Session>);
-
 async fn load_session(token: &str) -> Option<Session> {
-    // например, запрос к базе данных или кешу
+    // e.g. a database or a cache lookup
     (token == "s-1").then(|| Session { user: "alice".into() })
 }
 
-impl FromRequestHead for Session {
+// The signed-in user, or `401`
+struct User(String);
+
+impl FromRequestHead for User {
     fn from_head(head: &RequestHead<'_>) -> Result<Self, Error> {
-        let slot: Dc<SessionSlot> = head.extract()?;
-        slot.0
-            .get()
-            .cloned()
+        let session: Option<Dc<Session>> = head.extract()?;
+        session
+            .map(|session| User(session.user.clone()))
             .ok_or_else(|| (StatusCode::UNAUTHORIZED, "no session").into())
     }
 
     fn dependencies(deps: &mut Dependencies) {
-        deps.add::<SessionSlot>();
+        deps.add::<Session>();
     }
 }
 
@@ -219,23 +216,25 @@ impl FromRequestHead for Session {
 async fn main() -> std::io::Result<()> {
     let mut app = App::new();
 
-    app.add_scoped_default::<SessionSlot>();
+    app.add_scoped_slot::<Session>();
 
-    app.with(|headers: HttpHeaders, slot: Dc<SessionSlot>, next: Next| async move {
+    app.with(|headers: HttpHeaders, slot: Slot<Session>, next: Next| async move {
         if let Some(token) = headers.get_raw("x-session").and_then(|v| v.to_str().ok()) {
             if let Some(session) = load_session(token).await {
-                let _ = slot.0.set(session);
+                slot.fill(session)?;
             }
         }
         next.await
     });
 
-    // GET /me с `x-session: s-1` -> hello, alice
-    app.map_get("/me", |session: Session| ok!("hello, {}", session.user));
+    // GET /me with `x-session: s-1` -> hello, alice
+    app.map_get("/me", |user: User| ok!("hello, {}", user.0));
 
     app.run().await
 }
 ```
+
+Запрос без сессии оставляет слот пустым, и `Option<Dc<Session>>` читает это как `None`.
 
 ## Что реализовать
 

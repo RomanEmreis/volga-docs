@@ -74,12 +74,31 @@ App::new()
     .with_http2_limits(|l| l /* ... */)
     .without_no_delay()         // TCP_NODELAY is on by default (0.16.0)
     .with_backlog(4096)         // default 1024 (0.16.0)
+    .without_host_validation()  // the Host check is on by default (0.17.0)
     .without_greeter()          // no startup banner
 ```
 
 `set_http2_limits(Http2Limits)` installs limits built elsewhere (0.14.1).
 It replaces them whole; `with_http2_limits` hands the closure the limits
 already set.
+
+`with_http2_limits(|l| l.with_max_local_streams(Limit::Limited(16)))`
+(0.17.0, experimental, off by default) runs up to 16 streams of an HTTP/2
+connection in the connection's own task instead of a task each — about
+half the server CPU per HTTP/2 request in benchmarks; the rest are spawned.
+`Limit::Unlimited` confines a connection to one core and collapses
+throughput with a few busy connections (a proxy). A handler that blocks
+holds up its connection's other streams: keep it in `blocking`. HTTP/1 is
+not affected.
+
+The `Host` check (0.17.0, feature `http1`) answers `400` before any
+middleware to an HTTP/1.1 request without `Host` (`Missing Host header.`),
+with two (`Multiple Host headers.`), or with an empty one or one holding a
+userinfo, a path, whitespace or non-ASCII (`Invalid Host header.`). Bytes
+are checked, not grammar; an absolute-form target and HTTP/1.0 are left
+alone, HTTP/2 is not affected. `without_host_validation()` or
+`[server] host_validation = false` turns it off — only behind a proxy that
+does not read `Host` itself.
 
 `with_header_read_timeout(Limit::Limited(Duration::from_secs(10)))`
 (0.15.1, features `http1` or `tls`) closes a connection whose request line
@@ -373,7 +392,7 @@ otherwise. Debug builds only.
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.16", features = ["test"] }
+volga = { version = "0.17", features = ["test"] }
 ```
 
 ```rust
@@ -406,6 +425,14 @@ so a test's first request is no longer occasionally refused. `TestServer::spawn(
 `.with_https()` turns on TLS, `server.client()` is a preconfigured
 `reqwest::Client`, `server.ws("/ws")` opens a `TestWebSocket`, and
 `TempFile` helps with upload tests.
+
+`server.shutdown()` stops the server at once: it drops the `run` future,
+which closes the listener and leaves open connections to their clients.
+To test the shutdown itself, `server.graceful_shutdown().await` (0.17.0,
+`io::Result<()>`) runs the app's graceful shutdown and returns once `run`
+has returned: requests in flight finish, idle connections close, busy ones
+are closed at the shutdown timeout. It has no timeout of its own, so set a
+short `with_shutdown_timeout` in `configure` when a test leaves work running.
 
 This is the right level for middleware ordering, headers, auth, CORS and
 routing — the things a unit test cannot see.

@@ -8,7 +8,7 @@
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.16", features = ["test"] }
+volga = { version = "0.17", features = ["test"] }
 serde_json = "1"
 ```
 
@@ -189,7 +189,7 @@ mod tests {
 }
 ```
 
-`server.shutdown()` останавливает сервер и дожидается его, так что каждый тест заканчивается в известной точке.
+`server.shutdown()` останавливает сервер сразу, так что каждый тест заканчивается в известной точке.
 
 ## Запустите
 

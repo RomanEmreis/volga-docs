@@ -9,13 +9,13 @@
 ### WebSockets
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["ws"] }
+volga = { version = "0.17", features = ["ws"] }
 ```
 
 ### WebSocket-over-HTTP/2
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["http2", "ws"] }
+volga = { version = "0.17", features = ["http2", "ws"] }
 ```
 
 ## Простой сервер
@@ -214,6 +214,8 @@ async fn handle_message(msg: String) -> String {
     format!("Received: {msg}")
 }
 ```
+
+[`with_protocols()`](https://docs.rs/volga/latest/volga/ws/struct.WebSocketConnection.html#method.with_protocols) перечисляет подпротоколы, которые знает сервер, в порядке его предпочтения. Выбирается и отправляется обратно первый из них, который клиент предлагает в `Sec-WebSocket-Protocol`; если клиент не предлагает ни одного из них, рукопожатие проходит без подпротокола.
 
 ## Внедрение зависимостей
 

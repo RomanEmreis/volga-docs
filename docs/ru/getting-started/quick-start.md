@@ -23,7 +23,7 @@ cd hello-world
 
 ```toml
 [dependencies]
-volga = { version = "0.16" }
+volga = { version = "0.17" }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -137,7 +137,7 @@ Hello World!
 
 ```toml
 [dependencies]
-volga = { version = "0.16" }
+volga = { version = "0.17" }
 ```
 
 Тогда `main.rs` может выглядеть так:

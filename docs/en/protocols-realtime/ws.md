@@ -9,13 +9,13 @@ If running under HTTP/2, Volga uses WebSocket-over-HTTP/2 by default and falls b
 ### WebSockets
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["ws"] }
+volga = { version = "0.17", features = ["ws"] }
 ```
 
 ### WebSocket-over-HTTP/2
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["http2", "ws"] }
+volga = { version = "0.17", features = ["http2", "ws"] }
 ```
 
 ## Simple Server
@@ -214,6 +214,8 @@ async fn handle_message(msg: String) -> String {
     format!("Received: {msg}")
 }
 ```
+
+[`with_protocols()`](https://docs.rs/volga/latest/volga/ws/struct.WebSocketConnection.html#method.with_protocols) lists the subprotocols the server knows, in its order of preference. The first of them that the client offers in `Sec-WebSocket-Protocol` is selected and sent back; when the client offers none of them, the handshake is answered without one.
 
 ## Dependency Injection
 

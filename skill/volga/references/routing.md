@@ -691,9 +691,10 @@ app.map_get("/whoami", |client: Client| ok!("{}", client.0));
 
 * An `Err` answers before the handler, with its status.
 * Asynchronous work (a session lookup) goes to a `with` middleware that
-  fills a scoped slot — `#[derive(Default)] struct Slot(OnceLock<T>)`,
-  `app.add_scoped_default::<Slot>()` — and the extractor reads
-  `Dc<Slot>`.
+  fills a slot — `app.add_scoped_slot::<Session>()`, then
+  `slot.fill(session)?` on a `Slot<Session>` (0.17.0) — and the extractor
+  reads `Option<Dc<Session>>`, declaring `Session` in `dependencies`. On
+  0.16 and older the slot is a scoped `OnceLock` service.
 * `FromRequest` and `FromRequestRef` are sealed bounds: an `impl` of either
   does not compile. `FromRequestParts` and `FromContainer` are removed.
 
@@ -702,6 +703,8 @@ app.map_get("/whoami", |client: Client| ok!("{}", client.0));
 | Extractor | Gives |
 |---|---|
 | `Dc<T>` | a dependency from the container (feature `di`) |
+| `Slot<T>` | the slot of `T` to fill, in a middleware (feature `di`, 0.17.0) |
+| `RangeRequest` | the `Range` / `If-Range` of a `GET`, for the ranged `file!` (0.17.0) |
 | `Config<T>` | a bound configuration section (feature `config`) |
 | `CancellationToken` | cancelled when the client gives up before the request is answered |
 | `ClientIp` | the peer address (`into_inner()` for the `SocketAddr`) |

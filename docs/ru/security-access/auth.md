@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["basic-auth"] }
+volga = { version = "0.17", features = ["basic-auth"] }
 ```
 
 ### Пример
@@ -57,7 +57,7 @@ JWT (JSON Web Token) предоставляет расширенные возм�
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["jwt-auth-full"] }
+volga = { version = "0.17", features = ["jwt-auth-full"] }
 ```
 
 ### Генерация токена

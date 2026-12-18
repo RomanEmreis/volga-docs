@@ -30,6 +30,42 @@ You can check out the full example of file downloading [here](https://github.com
 
 `file!` takes the name as a `&str` or an owned `String`. The name sets `Content-Type`, guessed from its extension, and `Content-Disposition: attachment`, which tells the browser what to save the file as. The name may come from the request: the header is built per RFC 6266 and RFC 8187, so a `"` or `\` in the name is escaped and cannot add parameters of its own, a non-ASCII name reaches the client intact in `filename*`, and control characters are replaced by `_`.
 
+### Ranges
+
+Given a [`RangeRequest`](https://docs.rs/volga/latest/volga/http/range/struct.RangeRequest.html) after the file, `file!` answers with the part of the file the request asks for, so a download can resume where it stopped:
+
+```rust compile
+use volga::{App, RangeRequest, file, headers::ETAG};
+use tokio::fs::File;
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new();
+
+    // GET /download
+    app.map_get("/download", |range: RangeRequest| async move {
+        let file = File::open("app-1.4.2.zip").await?;
+
+        file!("app-1.4.2.zip", file, range; [
+            (ETAG, "\"app-1.4.2\"")
+        ])
+    });
+
+    app.run().await
+}
+```
+
+* **One range** is answered `206` with a `Content-Range`, a range past the end of the file `416`, and anything else, such as no `Range`, a `HEAD` or several ranges, `200` with the whole file. The response carries `Accept-Ranges: bytes` and the `Content-Length` of what it sends.
+* **`If-Range` is compared with the validators the response carries.** A client resuming a download sends the one it holds, and is sent the range only while the response carries the same: an `ETag` compared strongly, or the exact `Last-Modified`. Put one in the headers, as above, or every resumed download starts over. A strong `ETag` promises the bytes do not change under it, which fits a file published under a version.
+* **Pass the file as it was opened.** It is served from its start; the seek to the range happens in the body, on its first poll.
+* **What is not a regular file**, such as a pipe, is served whole and without `Accept-Ranges`.
+
+`RangeRequest` reads `Range` and `If-Range` from a `GET`; `range.is_partial()` says whether the request asks for a part of the file, which it gets only if the file and the response allow it. The [static file server](/volga-docs/en/middleware-infrastructure/static-files.html#range-requests) answers ranges by the same rules on its own.
+
+::: tip
+This form reads the file length with a blocking `fstat` call, so it needs no `.await` and works in a synchronous handler as well.
+:::
+
 ### `Content-Disposition` for Other Responses
 
 For a download that `file!` does not cover, such as a `stream!` of a file, [`ContentDisposition::attachment()`](https://docs.rs/volga/latest/volga/headers/struct.ContentDisposition.html#method.attachment) builds the same header from any name:
@@ -90,7 +126,7 @@ Here is the [full example](https://github.com/RomanEmreis/volga/blob/main/exampl
 In case, if you need to upload multiple files, you can leverage a multipart file uploading. It's a separate feature  and if you're not using the `full` feature set it can be explicitly enabled in your `Cargo.toml`:
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["multipart"] }
+volga = { version = "0.17", features = ["multipart"] }
 ```
 ### Example of Multipart file uploading
 This example demonstrates how to upload multiple files:

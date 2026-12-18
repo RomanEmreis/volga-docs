@@ -147,6 +147,7 @@ As in the other stacks, an `id` that is not a number and a body that is not vali
 | Middleware | `app.Use(async (ctx, next) => ..)` | servlet `Filter` | `func(http.Handler) http.Handler` | [`with()`, `wrap()`](/volga-docs/en/middleware-infrastructure/middleware.html#running-code-around-the-handler) |
 | Endpoint filter | `AddEndpointFilter` | `HandlerInterceptor` | middleware | [`filter()`](/volga-docs/en/middleware-infrastructure/middleware.html#filters) |
 | Dependency injection | `AddSingleton`, `AddScoped`, `AddTransient` | `@Service`, `@Scope` | wiring by hand | [`add_singleton`, `add_scoped_factory`, `add_transient_factory`, `Dc<T>`](/volga-docs/en/advanced-patterns/di.html) |
+| A value from middleware to the handler | `HttpContext.Items` | request attribute, `@RequestAttribute` | `context.WithValue` | [`add_scoped_slot`, `Slot<T>`](/volga-docs/en/advanced-patterns/di.html#slots) |
 | Configuration | `appsettings.json`, `IOptions<T>` | `application.yml`, `@ConfigurationProperties` | env vars, flags | [`app_config.toml`, `Config<T>`](/volga-docs/en/middleware-infrastructure/config-files.html) |
 | Validation | Data Annotations, FluentValidation | `@Valid`, Bean Validation | `go-playground/validator` | [`Valid<T>`, `Validate`](/volga-docs/en/requests-responses/validation.html) |
 | JWT authentication | `AddJwtBearer`, `RequireAuthorization` | Spring Security | middleware | [`with_bearer_auth`, `authorize`](/volga-docs/en/security-access/auth.html) |
@@ -154,6 +155,7 @@ As in the other stacks, an `id` that is not a number and a body that is not vali
 | Rate limiting | `AddRateLimiter` | Bucket4j | `x/time/rate` | [`with_token_bucket`, `token_bucket`](/volga-docs/en/middleware-infrastructure/rate-limiting.html) |
 | OpenAPI | `AddOpenApi`, Swashbuckle | springdoc-openapi | swaggo | [`with_open_api`, `use_open_api`](/volga-docs/en/middleware-infrastructure/openapi.html) |
 | Static files | `UseStaticFiles` | `resources/static` | `http.FileServer` | [`use_static_files`](/volga-docs/en/middleware-infrastructure/static-files.html) |
+| Range requests | `Results.File(.., enableRangeProcessing: true)` | `ResourceRegion` | `http.ServeContent` | [static files, `file!` with `RangeRequest`](/volga-docs/en/requests-responses/files.html#ranges) |
 | Request cancellation | `HttpContext.RequestAborted` | | `r.Context().Done()` | [`CancellationToken`](/volga-docs/en/reliability-observability/cancellation.html) |
 | Graceful shutdown | `IHostApplicationLifetime` | `server.shutdown=graceful` | `srv.Shutdown(ctx)` | [built in, `ShutdownHandle`](/volga-docs/en/reliability-observability/graceful-shutdown.html) |
 | Integration tests | `WebApplicationFactory` | `@SpringBootTest`, `MockMvc` | `httptest.NewServer` | [`TestServer`](/volga-docs/en/reliability-observability/testing.html) |

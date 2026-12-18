@@ -8,11 +8,11 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["full"] }
+volga = { version = "0.17", features = ["full"] }
 tokio = { version = "1", features = ["full"] }
 
 [dev-dependencies]
-volga = { version = "0.16", features = ["test"] }
+volga = { version = "0.17", features = ["test"] }
 ```
 
 ## Общие маршруты для `main` и тестов
@@ -61,7 +61,7 @@ mod tests {
 
 * `server.url(path)` строит полный адрес пути.
 * `server.client()` это [`reqwest::Client`](https://docs.rs/reqwest/latest/reqwest/struct.Client.html), который уже говорит на протоколе сервера (HTTP/1 или HTTP/2, в зависимости от фич).
-* `server.shutdown()` останавливает сервер и дожидается его остановки. Удалённый `TestServer` тоже останавливается, но явный вызов `shutdown` делает конец теста предсказуемым.
+* `server.shutdown()` останавливает сервер сразу: закрывает слушатель и не ждёт уже открытых соединений, что не занимает времени и достаточно, чтобы прибраться после теста. Удалённый `TestServer` делает то же самое, но явный вызов `shutdown` делает конец теста заметным. Чтобы проверить само завершение, см. [Проверку завершения](#проверка-завершения).
 
 ## Отправка и проверка JSON
 
@@ -147,6 +147,40 @@ async fn small_bodies_only() {
 ```
 
 `setup` можно вызывать несколько раз, вызовы выполняются по порядку. Сервисы для [внедрения зависимостей](/volga-docs/ru/advanced-patterns/di.html) регистрируются в `setup` так же, как в `main`, поэтому тест может зарегистрировать заглушку вместо настоящего сервиса.
+
+## Проверка завершения
+
+[`graceful_shutdown()`](https://docs.rs/volga/latest/volga/test/struct.TestServer.html#method.graceful_shutdown) завершает сервер так же, как [`ShutdownHandle`](/volga-docs/ru/reliability-observability/graceful-shutdown.html), и возвращается, когда вернулся `run`, с тем, что он вернул. Запросы в работе завершаются, соединения закрываются по мере простоя, а те, что ещё заняты, когда истекает таймаут завершения, закрываются принудительно:
+
+```rust compile features="full test"
+use std::time::Duration;
+use volga::{App, test::TestServer};
+
+#[tokio::test]
+async fn a_request_in_flight_finishes() {
+    let server = TestServer::builder()
+        .configure(|app: App| app.with_shutdown_timeout(Duration::from_secs(1)))
+        .setup(|app| {
+            app.map_get("/slow", || async {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                "done"
+            });
+        })
+        .build()
+        .await;
+
+    let request = tokio::spawn(server.client().get(server.url("/slow")).send());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    server.graceful_shutdown().await.unwrap();
+
+    let response = request.await.unwrap().unwrap();
+    assert_eq!(response.text().await.unwrap(), "done");
+}
+```
+
+* **Он ждёт столько, сколько длится завершение**, без собственного таймаута, поэтому зависшее завершение видно как зависший тест. Тест, который оставляет работу, например обработчик, который так и не отвечает, или незакрытый WebSocket, задаёт короткий таймаут завершения в `configure`, как выше.
+* **Он возвращает ошибку, которую вернул `run`**, например приложение отказалось запускаться, потому что обработчик принимает `Dc<T>`, который никто не зарегистрировал.
 
 ## Другие помощники
 
