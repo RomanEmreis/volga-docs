@@ -10,33 +10,38 @@ Source: [`skill/volga`](https://github.com/RomanEmreis/volga-docs/tree/main/skil
 
 ## Why you might want it
 
-Assistants are confidently wrong about Volga, and for a specific reason: the
-0.9 line changed security defaults and removed a family of helper methods,
-0.10.0 rebuilt how requests reach middleware and how route groups apply
-what they hold, 0.10.1 changed what a rejected token is answered with, and
-0.11.0 added synchronous handlers, catch-all routes and a shutdown timeout,
-0.11.1 gave a route group a fallback of its own, 0.12.0 turned a
-handler's `Err` into an error for `map_err` rather than a second response,
-0.13.0 made every path parameter arrive percent-decoded,
-0.13.1 let a route group or a route set its own request body limit,
-0.13.2 let a resource server fetch an issuer's keys from a URL of its choosing,
-0.13.3 made `with_alg` replace the default `HS256` and checks the keys against it at startup,
-0.14.0 made `Dc<T>` read-only and checks services and path parameters at startup,
-0.14.1 renamed `cache_control`, `use_problem_details` and `ValidPath` after one naming rule,
-0.15.0 made `FromRequestHead` the one extractor trait of your own and sent Volga's own rejections to `map_err`,
-0.15.1 kept uploads inside their folder, escaped the file name of a download and refused an empty HMAC secret,
-0.15.2 kept a line break in a server-sent event's value from starting another field,
-0.16.0 turned the header read timeout and `TCP_NODELAY` on by default and gave each request a `CancellationToken` of its own,
-and 0.17.0 checks `Host` and requires `http` 1.6, which refuses non-ASCII header values given as strings,
-while most Volga code a model has seen predates all of it.
-So the failure mode is not a forgotten method name. It is an assistant
-writing `ok!("hi", [("x-key", "v")])` with a comma instead of a semicolon,
-returning `Err("not found".to_string())` and getting a `500`,
-decoding a path parameter that arrived decoded already,
-reaching for `with_default_cors()`, calling `use_cors()` on an app that
-never configured CORS, mapping static files with `map_static_assets()`, or
-shipping a bearer-auth setup that answers `400` to every request once it
-sits behind a TLS-terminating proxy.
+Assistants are confidently wrong about Volga. Most Volga code a model has seen
+was written before the releases below, and several of their changes still
+compile while they answer differently:
+
+| Release | What changed |
+|---|---|
+| 0.9 | Security defaults; the `with_default_*` helpers are gone |
+| 0.10.0 | How requests reach middleware, and how route groups apply what they hold |
+| 0.10.1 | What a rejected token is answered with |
+| 0.11.0 | Synchronous handlers, catch-all routes, a shutdown timeout |
+| 0.11.1 | A fallback of its own for a route group |
+| 0.12.0 | A handler's `Err` is an error for `map_err`, not a second response |
+| 0.13.0 | Every path parameter arrives percent-decoded |
+| 0.13.1 | A request body limit per route group and per route |
+| 0.13.2 | A resource server fetches an issuer's keys from a URL of its choosing |
+| 0.13.3 | `with_alg` replaces the default `HS256`, and keys are checked against it at startup |
+| 0.14.0 | `Dc<T>` is read-only; services and path parameters are checked at startup |
+| 0.14.1 | `cache_control`, `use_problem_details` and `ValidPath` renamed after one rule |
+| 0.15.0 | `FromRequestHead` is the one extractor trait of your own; Volga's own rejections reach `map_err` |
+| 0.15.1 | Uploads stay in their folder, download names are escaped, an empty HMAC secret is refused |
+| 0.15.2 | A line break in a server-sent event's value no longer starts another field |
+| 0.16.0 | The header read timeout and `TCP_NODELAY` are on by default; each request has its own `CancellationToken` |
+| 0.17.0 | `Host` is checked; `http` 1.6 refuses non-ASCII header values given as strings |
+
+So the typical mistake is not a forgotten method name. It is an assistant that:
+
+* writes `ok!("hi", [("x-key", "v")])` with a comma instead of a semicolon;
+* returns `Err("not found".to_string())` and gets a `500`;
+* decodes a path parameter that arrived decoded already;
+* reaches for `with_default_cors()`, or calls `use_cors()` on an app that never configured CORS;
+* mounts static files with `map_static_assets()`;
+* ships a bearer-auth setup that answers `400` to every request behind a TLS-terminating proxy.
 
 The skill front-loads exactly those traps, then routes to detail on demand.
 
