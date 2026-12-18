@@ -85,6 +85,12 @@ use volga::headers::ContentType;
 ok!(body; [ContentType::json()]);
 ```
 
+A value given as a string is ASCII only: volga 0.17 requires `http` 1.6,
+which refuses anything else, so `[("x-name", "résumé")]` compiles and makes
+the macro return an error instead of the response. The same goes for
+`try_insert_raw_header` and `Header::try_from(&str)`. Encode such text, or
+build the value with `HeaderValue::from_bytes`.
+
 ### Status codes
 
 <!-- snippet: skip -->
@@ -132,6 +138,25 @@ use tokio::fs::File as TokioFile;
 app.map_get("/export/{name}", |name: String| async move {
     let body = HttpBody::file(TokioFile::open("report.csv").await?).into_data_stream();
     stream!(body; [ContentDisposition::attachment(&format!("{name}.csv"))])
+});
+```
+
+Ranges (0.17.0): given a `RangeRequest` after the file, `file!` answers one
+range `206` with `Content-Range`, one past the end `416`, anything else
+`200` with the whole file, always with `Accept-Ranges: bytes` and the
+`Content-Length` it sends. `If-Range` is compared with the `ETag` /
+`Last-Modified` the response carries, so put one in the headers or every
+resumed download starts over. It needs no `.await` (a blocking `fstat`
+reads the length) and works in a synchronous handler; pass the file as
+opened, the seek happens in the body.
+
+```rust
+use volga::{RangeRequest, file, headers::ETAG};
+use tokio::fs::File as TokioFile;
+
+app.map_get("/download", |range: RangeRequest| async move {
+    let file = TokioFile::open("app-1.4.2.zip").await?;
+    file!("app-1.4.2.zip", file, range; [(ETAG, "\"app-1.4.2\"")])
 });
 ```
 

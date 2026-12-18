@@ -180,38 +180,35 @@ async fn main() -> std::io::Result<()> {
 
 ## Asynchronous Work
 
-`from_head` is synchronous: reading the head needs no awaiting, and it allocates nothing on its own. When the value takes a database or a cache lookup, a middleware does the awaiting. It hands the result over through a [scoped service](/volga-docs/en/advanced-patterns/di.html), of which every request gets its own instance, and the extractor reads it from there:
+`from_head` is synchronous: reading the head needs no awaiting, and it allocates nothing on its own. When the value takes a database or a cache lookup, a middleware does the awaiting. It hands the result over through a [slot](/volga-docs/en/advanced-patterns/di.html#slots), a value per request that the middleware fills and the extractor reads:
 
 ```rust compile
-use std::sync::OnceLock;
-use volga::{App, di::{Dc, Dependencies}, error::Error, headers::HttpHeaders, middleware::Next, ok};
+use volga::{App, di::{Dc, Dependencies, Slot}, error::Error, headers::HttpHeaders, middleware::Next, ok};
 use volga::http::{FromRequestHead, RequestHead, StatusCode};
 
-#[derive(Clone)]
+// One per request: the middleware fills it, the extractor reads it
 struct Session {
     user: String,
 }
-
-// One per request: the middleware fills it, the extractor reads it
-#[derive(Default)]
-struct SessionSlot(OnceLock<Session>);
 
 async fn load_session(token: &str) -> Option<Session> {
     // e.g. a database or a cache lookup
     (token == "s-1").then(|| Session { user: "alice".into() })
 }
 
-impl FromRequestHead for Session {
+// The signed-in user, or `401`
+struct User(String);
+
+impl FromRequestHead for User {
     fn from_head(head: &RequestHead<'_>) -> Result<Self, Error> {
-        let slot: Dc<SessionSlot> = head.extract()?;
-        slot.0
-            .get()
-            .cloned()
+        let session: Option<Dc<Session>> = head.extract()?;
+        session
+            .map(|session| User(session.user.clone()))
             .ok_or_else(|| (StatusCode::UNAUTHORIZED, "no session").into())
     }
 
     fn dependencies(deps: &mut Dependencies) {
-        deps.add::<SessionSlot>();
+        deps.add::<Session>();
     }
 }
 
@@ -219,23 +216,25 @@ impl FromRequestHead for Session {
 async fn main() -> std::io::Result<()> {
     let mut app = App::new();
 
-    app.add_scoped_default::<SessionSlot>();
+    app.add_scoped_slot::<Session>();
 
-    app.with(|headers: HttpHeaders, slot: Dc<SessionSlot>, next: Next| async move {
+    app.with(|headers: HttpHeaders, slot: Slot<Session>, next: Next| async move {
         if let Some(token) = headers.get_raw("x-session").and_then(|v| v.to_str().ok()) {
             if let Some(session) = load_session(token).await {
-                let _ = slot.0.set(session);
+                slot.fill(session)?;
             }
         }
         next.await
     });
 
     // GET /me with `x-session: s-1` -> hello, alice
-    app.map_get("/me", |session: Session| ok!("hello, {}", session.user));
+    app.map_get("/me", |user: User| ok!("hello, {}", user.0));
 
     app.run().await
 }
 ```
+
+A request without a session leaves the slot empty, and `Option<Dc<Session>>` reads that as `None`.
 
 ## What to Implement
 

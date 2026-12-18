@@ -8,7 +8,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["openapi"] }
+volga = { version = "0.17", features = ["openapi"] }
 ```
 
 ## Публикация документа

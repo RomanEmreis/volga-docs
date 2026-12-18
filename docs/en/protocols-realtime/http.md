@@ -5,14 +5,40 @@ You can configure the HTTP version.
 If you add Volga like this, HTTP/1 is used by default:
 ```toml
 [dependencies]
-volga = { version = "0.16" }
+volga = { version = "0.17" }
 ```
 To enable HTTP/2, add the `http2` feature or use `full`:
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["full"] }
+volga = { version = "0.17", features = ["full"] }
 ```
 With `full`, HTTP/2 is used when possible, and it falls back to HTTP/1 automatically.
+
+### HTTP/2 Streams in the Connection's Task
+
+Each HTTP/2 stream is a task of its own by default. On the multi-threaded runtime other workers steal those tasks, so a response wakes its connection's task from another thread and both contend on the connection's lock. [`with_max_local_streams()`](https://docs.rs/volga/latest/volga/limits/struct.Http2Limits.html#method.with_max_local_streams) runs up to that many streams of a connection in the connection's own task instead, where they are polled together with it and their frames go out in one write:
+
+```rust compile
+use volga::{App, Limit};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let app = App::new()
+        .with_http2_limits(|limits| limits.with_max_local_streams(Limit::Limited(16)));
+
+    app.run().await
+}
+```
+
+In a benchmark it took about half the server CPU per HTTP/2 request, in plain text and over TLS. It is experimental and off by default.
+
+* **Start with `Limit::Limited(16)`.** A connection with more streams in flight spawns the rest as before, so it still uses more than one core. `Limit::Default` and `Limit::Limited(0)` keep every stream a task of its own.
+* **Avoid `Limit::Unlimited` where a few connections carry many requests at once**, as from a proxy: each connection then runs on one core at a time. With 2 connections of 100 streams and handlers that compute for about 30 µs, it served 60% fewer requests than the default.
+* **HTTP/1 connections are not affected.** A server that speaks both protocols tells a connection apart by its first bytes.
+
+::: warning Keep blocking work off these streams
+A stream in the connection's task shares the thread with the connection and its other streams, so a handler that blocks or computes for long holds them all up, the connection's own reads and writes included. Run such a handler with [`blocking`](/volga-docs/en/advanced-patterns/blocking.html), and find the ones that block with the [slow poll warning](/volga-docs/en/reliability-observability/tracing.html#finding-blocking-requests).
+:::
 
 ## Header Read Timeout
 
@@ -46,6 +72,51 @@ header_read_timeout_secs = 10
 
 ::: warning
 The timeout also closes an HTTP/1 keep-alive connection left idle for 30 seconds. A proxy or a connection pool that keeps idle connections to the server for longer can send a request on a connection the server is closing at that moment, and the request fails. Keep the pool's idle timeout below the server's, or raise the server's: nginx, for one, keeps idle upstream connections for 60 seconds by default (`keepalive_timeout` in `upstream`).
+:::
+
+## The `Host` Header
+
+An HTTP/1.1 request names the host it is addressed to in `Host`, and RFC 9112 §3.2 requires a server to refuse one that gets it wrong. So the server answers `400 Bad Request`, before any middleware or handler runs, to:
+
+* an HTTP/1.1 request without `Host`;
+* a request with more than one `Host` header;
+* a request whose `Host` is empty or holds a byte that `host[:port]` cannot hold, such as a userinfo (`user@`), a path, whitespace or a non-ASCII byte.
+
+```
+> GET / HTTP/1.1
+> Host: a
+> Host: b
+
+< HTTP/1.1 400 Bad Request
+< content-type: text/plain; charset=utf-8
+<
+Multiple Host headers.
+```
+
+The bytes of the value are checked and its grammar is not, so the brackets of an IP literal and the digits of a port are left to whoever reads it. The value is not checked when the request target names its own authority (`GET http://example.com/ HTTP/1.1`, or the target of `CONNECT`), which takes precedence over `Host`, and an HTTP/1.0 request may still come without one. HTTP/2 requests carry the authority as a pseudo-header and are not affected.
+
+[`without_host_validation()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.without_host_validation) turns the check off, for clients that cannot be fixed:
+
+```rust compile
+use volga::App;
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let app = App::new().without_host_validation();
+
+    app.run().await
+}
+```
+
+or the `host_validation` key of the `[server]` section in a [configuration file](/volga-docs/en/middleware-infrastructure/config-files.html#built-in-sections):
+
+```toml
+[server]
+host_validation = false
+```
+
+::: warning
+Turn it off only behind a proxy that does not depend on `Host` itself. A cache or a proxy that reads one of two `Host` headers while the application reads the other is the reason the check exists, and with it off the [`Header<Host>`](/volga-docs/en/requests-responses/headers.html) extractor reads the first of several values.
 :::
 
 ## TCP Connections

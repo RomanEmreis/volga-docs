@@ -4,38 +4,44 @@ A packaged [Agent Skill](https://agentskills.io/specification) that teaches a
 coding assistant to write Volga correctly — the same material as this site,
 reorganised for a model rather than a reader.
 
-<SkillDownload href="/volga-skill.zip" label="Download volga-skill.zip" note="~85 KiB · MIT · tracks volga 0.16.0" />
+<SkillDownload href="/volga-skill.zip" label="Download volga-skill.zip" note="~85 KiB · MIT · tracks volga 0.17.0" />
 
 Source: [`skill/volga`](https://github.com/RomanEmreis/volga-docs/tree/main/skill/volga).
 
 ## Why you might want it
 
-Assistants are confidently wrong about Volga, and for a specific reason: the
-0.9 line changed security defaults and removed a family of helper methods,
-0.10.0 rebuilt how requests reach middleware and how route groups apply
-what they hold, 0.10.1 changed what a rejected token is answered with, and
-0.11.0 added synchronous handlers, catch-all routes and a shutdown timeout,
-0.11.1 gave a route group a fallback of its own, 0.12.0 turned a
-handler's `Err` into an error for `map_err` rather than a second response,
-0.13.0 made every path parameter arrive percent-decoded,
-0.13.1 let a route group or a route set its own request body limit,
-0.13.2 let a resource server fetch an issuer's keys from a URL of its choosing,
-0.13.3 made `with_alg` replace the default `HS256` and checks the keys against it at startup,
-0.14.0 made `Dc<T>` read-only and checks services and path parameters at startup,
-0.14.1 renamed `cache_control`, `use_problem_details` and `ValidPath` after one naming rule,
-0.15.0 made `FromRequestHead` the one extractor trait of your own and sent Volga's own rejections to `map_err`,
-0.15.1 kept uploads inside their folder, escaped the file name of a download and refused an empty HMAC secret,
-0.15.2 kept a line break in a server-sent event's value from starting another field,
-and 0.16.0 turned the header read timeout and `TCP_NODELAY` on by default and gave each request a `CancellationToken` of its own,
-while most Volga code a model has seen predates all of it.
-So the failure mode is not a forgotten method name. It is an assistant
-writing `ok!("hi", [("x-key", "v")])` with a comma instead of a semicolon,
-returning `Err("not found".to_string())` and getting a `500`,
-decoding a path parameter that arrived decoded already,
-reaching for `with_default_cors()`, calling `use_cors()` on an app that
-never configured CORS, mapping static files with `map_static_assets()`, or
-shipping a bearer-auth setup that answers `400` to every request once it
-sits behind a TLS-terminating proxy.
+Assistants are confidently wrong about Volga. Most Volga code a model has seen
+was written before the releases below, and several of their changes still
+compile while they answer differently:
+
+| Release | What changed |
+|---|---|
+| 0.9 | Security defaults; the `with_default_*` helpers are gone |
+| 0.10.0 | How requests reach middleware, and how route groups apply what they hold |
+| 0.10.1 | What a rejected token is answered with |
+| 0.11.0 | Synchronous handlers, catch-all routes, a shutdown timeout |
+| 0.11.1 | A fallback of its own for a route group |
+| 0.12.0 | A handler's `Err` is an error for `map_err`, not a second response |
+| 0.13.0 | Every path parameter arrives percent-decoded |
+| 0.13.1 | A request body limit per route group and per route |
+| 0.13.2 | A resource server fetches an issuer's keys from a URL of its choosing |
+| 0.13.3 | `with_alg` replaces the default `HS256`, and keys are checked against it at startup |
+| 0.14.0 | `Dc<T>` is read-only; services and path parameters are checked at startup |
+| 0.14.1 | `cache_control`, `use_problem_details` and `ValidPath` renamed after one rule |
+| 0.15.0 | `FromRequestHead` is the one extractor trait of your own; Volga's own rejections reach `map_err` |
+| 0.15.1 | Uploads stay in their folder, download names are escaped, an empty HMAC secret is refused |
+| 0.15.2 | A line break in a server-sent event's value no longer starts another field |
+| 0.16.0 | The header read timeout and `TCP_NODELAY` are on by default; each request has its own `CancellationToken` |
+| 0.17.0 | `Host` is checked; `http` 1.6 refuses non-ASCII header values given as strings |
+
+So the typical mistake is not a forgotten method name. It is an assistant that:
+
+* writes `ok!("hi", [("x-key", "v")])` with a comma instead of a semicolon;
+* returns `Err("not found".to_string())` and gets a `500`;
+* decodes a path parameter that arrived decoded already;
+* reaches for `with_default_cors()`, or calls `use_cors()` on an app that never configured CORS;
+* mounts static files with `map_static_assets()`;
+* ships a bearer-auth setup that answers `400` to every request behind a TLS-terminating proxy.
 
 The skill front-loads exactly those traps, then routes to detail on demand.
 
@@ -51,7 +57,7 @@ The skill front-loads exactly those traps, then routes to detail on demand.
 | `references/security.md` | Basic auth, JWT, authorizers, OAuth 2.1 / OIDC, the client crate, TLS, HSTS |
 | `references/realtime.md` | WebSockets, WebSocket-over-HTTP/2, Server-Sent Events |
 | `references/operations.md` | Feature flags, graceful shutdown, cancellation, tracing, OpenAPI and hand-written schemas, `TestServer` |
-| `references/migration.md` | Symptom → cause, and the 0.15.x → 0.16.0, 0.15.1 → 0.15.2, 0.15.0 → 0.15.1, 0.14.x → 0.15.0, 0.14.0 → 0.14.1, 0.13.x → 0.14.0, 0.13.2 → 0.13.3, 0.13.1 → 0.13.2, 0.13.0 → 0.13.1, 0.12.x → 0.13.0, 0.11.x → 0.12.0, 0.10.x → 0.11.0, 0.10.0 → 0.10.1, 0.9.x → 0.10.x and 0.8.x → 0.9.x upgrade paths |
+| `references/migration.md` | Symptom → cause, and the 0.16.x → 0.17.0, 0.15.x → 0.16.0, 0.15.1 → 0.15.2, 0.15.0 → 0.15.1, 0.14.x → 0.15.0, 0.14.0 → 0.14.1, 0.13.x → 0.14.0, 0.13.2 → 0.13.3, 0.13.1 → 0.13.2, 0.13.0 → 0.13.1, 0.12.x → 0.13.0, 0.11.x → 0.12.0, 0.10.x → 0.11.0, 0.10.0 → 0.10.1, 0.9.x → 0.10.x and 0.8.x → 0.9.x upgrade paths |
 
 `SKILL.md` stays short on purpose: an entrypoint an agent always reads, and
 eight references it loads only when the task needs one.
@@ -157,6 +163,8 @@ before anything else:
   one, so a secret read with a fallback to `""` stops the start.
 * **A client's file name goes to `save`**, which keeps the file in its
   folder since 0.15.1, never into a path joined by hand.
+* **A header value given as a string is ASCII** since 0.17.0: `http` 1.6
+  refuses anything else at run time, so text from users is encoded first.
 
 ## The code in it compiles
 
@@ -174,12 +182,12 @@ python3 ci/check-snippets.py --docs-dir skill --default-mode compile-fragment --
 
 ## Version
 
-The skill tracks volga **0.16.0** on MSRV **1.90**. The frontmatter records
+The skill tracks volga **0.17.0** on MSRV **1.90**. The frontmatter records
 both, so an assistant can tell whether the skill matches the crate in front
 of it:
 
 ```yaml
 metadata:
-  volga-version: "0.16.0"
+  volga-version: "0.17.0"
   msrv: "1.90"
 ```

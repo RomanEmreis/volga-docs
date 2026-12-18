@@ -8,11 +8,11 @@ Volga's [`TestServer`](https://docs.rs/volga/latest/volga/test/struct.TestServer
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["full"] }
+volga = { version = "0.17", features = ["full"] }
 tokio = { version = "1", features = ["full"] }
 
 [dev-dependencies]
-volga = { version = "0.16", features = ["test"] }
+volga = { version = "0.17", features = ["test"] }
 ```
 
 ## Share the Routes Between `main` and the Tests
@@ -61,7 +61,7 @@ mod tests {
 
 * `server.url(path)` builds the full address of a path.
 * `server.client()` is a [`reqwest::Client`](https://docs.rs/reqwest/latest/reqwest/struct.Client.html) that already speaks the server's protocol (HTTP/1 or HTTP/2, depending on the features).
-* `server.shutdown()` stops the server and waits for it. A dropped `TestServer` stops too, but calling `shutdown` keeps the end of the test predictable.
+* `server.shutdown()` stops the server at once: it closes the listener and does not wait for the connections already open, which takes no time and is enough to clean up after a test. A dropped `TestServer` does the same, but calling `shutdown` keeps the end of the test visible. To test the shutdown itself, see [Testing the Shutdown](#testing-the-shutdown).
 
 ## Sending and Checking JSON
 
@@ -147,6 +147,51 @@ async fn small_bodies_only() {
 ```
 
 `setup` can be called more than once; the calls run in order. Services for [dependency injection](/volga-docs/en/advanced-patterns/di.html) are registered in `setup`, as in `main`, so a test can register a fake in place of the real service.
+
+## Testing the Shutdown
+
+[`graceful_shutdown()`](https://docs.rs/volga/latest/volga/test/struct.TestServer.html#method.graceful_shutdown) shuts the server down the way a [`ShutdownHandle`](/volga-docs/en/reliability-observability/graceful-shutdown.html) does, and returns once `run` has returned, with what it returned. The requests in flight finish, the connections close as they go idle, and those still busy when the shutdown timeout runs out are closed:
+
+```rust compile features="full test"
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Notify;
+use volga::{App, ShutdownHandle, test::TestServer};
+
+#[tokio::test]
+async fn a_request_in_flight_finishes() {
+    let started = Arc::new(Notify::new());
+    let handler_started = started.clone();
+
+    let server = TestServer::builder()
+        .configure(|app: App| app.with_shutdown_timeout(Duration::from_secs(5)))
+        .setup(move |app| {
+            app.map_get("/slow", move |shutdown: ShutdownHandle| {
+                let started = handler_started.clone();
+                async move {
+                    started.notify_one();
+                    // Still in flight when the shutdown starts
+                    shutdown.cancelled().await;
+                    "done"
+                }
+            });
+        })
+        .build()
+        .await;
+
+    let request = tokio::spawn(server.client().get(server.url("/slow")).send());
+    started.notified().await;
+
+    server.graceful_shutdown().await.unwrap();
+
+    let response = request.await.unwrap().unwrap();
+    assert_eq!(response.text().await.unwrap(), "done");
+}
+```
+
+The handler tells the test it has started and then waits for the shutdown itself through `ShutdownHandle`, so the request is in flight when the shutdown begins, however slow the machine.
+
+* **It waits as long as the shutdown takes**, with no timeout of its own, so a shutdown that hangs shows as a test that hangs. A test that leaves work running, such as a handler that never answers or a WebSocket it does not close, sets a short shutdown timeout in `configure`, as above.
+* **It returns the error `run` returned**, such as an app that refused to start because a handler takes a `Dc<T>` nobody registered.
 
 ## Other Helpers
 

@@ -6,7 +6,7 @@ If you're not using the `full` feature set, ensure you enable the `tls` feature 
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["tls"] }
+volga = { version = "0.17", features = ["tls"] }
 ```
 
 A client that never finishes the TLS handshake holds its connection open. The [header read timeout](/volga-docs/en/protocols-realtime/http.html#header-read-timeout) bounds the handshake as well; it is 30 seconds by default.
@@ -22,7 +22,7 @@ First, enable the `dev-cert` feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["tls", "dev-cert"] }
+volga = { version = "0.17", features = ["tls", "dev-cert"] }
 ```
 
 Next, in `main.rs` you can enable development certificates using the [`with_dev_cert()`](https://docs.rs/volga/latest/volga/tls/struct.TlsConfig.html#method.with_dev_cert) method.
@@ -178,7 +178,7 @@ Internally, when you run this code in debug mode it uses a [Temporary Redirect](
 
 The `Location` is built from the host the request was **addressed to**, with the HTTPS port substituted and the path and query kept as they were. That host is read from the request target first and from the `Host` header second, which is the order RFC 9112 §3.2.2 gives them — and the only order that finds anything over HTTP/2, where the host arrives as the `:authority` pseudo-header and never becomes a `Host` header at all (RFC 9113 §8.3.1).
 
-A request with no usable host — none at all, more than one `Host`, or one that is not a valid authority — is answered `400`, as RFC 9112 §3.2 requires. There is nowhere to send it.
+A request with no usable host is answered `400`, as RFC 9112 §3.2 requires: the redirection reads `Host` through the same [check](/volga-docs/en/protocols-realtime/http.html#the-host-header) as the application port, so it refuses what that port refuses, and also a `Host` whose host is empty, such as `:8080`. There is nowhere to send it.
 
 The listener itself serves HTTP/1.1 and HTTP/2, so a browser — which speaks HTTP/1.1 to a plaintext port — is redirected whatever the `http2` feature is set to.
 

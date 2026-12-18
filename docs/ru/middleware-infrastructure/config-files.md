@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["config"] }
+volga = { version = "0.17", features = ["config"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -190,7 +190,7 @@ async fn main() -> std::io::Result<()> {
 
 | Секция       | Фича           | Поля                                                          |
 |--------------|----------------|---------------------------------------------------------------|
-| `[server]`   | *(всегда)*     | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs`, `header_read_timeout_secs` |
+| `[server]`   | *(всегда)*     | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs`, `header_read_timeout_secs`, `host_validation` |
 | `[tls]`      | `tls`          | Настройки TLS-сертификатов                                    |
 | `[tracing]`  | `tracing`      | [Трассировка](/volga-docs/ru/reliability-observability/tracing.html): `include_header`, `span_header_name`, `slow_poll_warning_ms` |
 | `[openapi]`  | `openapi`      | [OpenAPI](/volga-docs/ru/middleware-infrastructure/openapi.html): `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind`, `ui_assets_url` |
@@ -206,9 +206,10 @@ body_limit_bytes = 1048576
 max_connections = 1000
 shutdown_timeout_secs = 30
 header_read_timeout_secs = 10
+host_validation = true
 ```
 
-`header_read_timeout_secs` — сколько времени у клиента есть на [начало запроса](/volga-docs/ru/protocols-realtime/http.html#таимаут-чтения-заголовков); `0` означает отсутствие таймаута, а без ключа таймаут составляет 30 секунд. `shutdown_timeout_secs` — сколько [плавное завершение](/volga-docs/ru/reliability-observability/graceful-shutdown.html#таимаут-завершения) ждёт открытые соединения, прежде чем закрыть их; `0` закрывает их сразу. `body_limit_bytes` — [ограничение размера тела запроса](/volga-docs/ru/requests-responses/body.html#ограничение-размера-тела) для приложения; группа маршрутов или маршрут, задавшие собственное в коде, сохраняют его.
+`header_read_timeout_secs` — сколько времени у клиента есть на [начало запроса](/volga-docs/ru/protocols-realtime/http.html#таимаут-чтения-заголовков); `0` означает отсутствие таймаута, а без ключа таймаут составляет 30 секунд. `host_validation = false` выключает [проверку заголовка `Host`](/volga-docs/ru/protocols-realtime/http.html#заголовок-host) у запросов HTTP/1, которая без ключа включена. `shutdown_timeout_secs` — сколько [плавное завершение](/volga-docs/ru/reliability-observability/graceful-shutdown.html#таимаут-завершения) ждёт открытые соединения, прежде чем закрыть их; `0` закрывает их сразу. `body_limit_bytes` — [ограничение размера тела запроса](/volga-docs/ru/requests-responses/body.html#ограничение-размера-тела) для приложения; группа маршрутов или маршрут, задавшие собственное в коде, сохраняют его.
 
 ::: tip
 Встроенные секции применяются только при запуске. Горячая перезагрузка на них **не влияет**.

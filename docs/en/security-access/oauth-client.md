@@ -14,7 +14,7 @@ The tokens they obtain can also be sender-constrained with [`Dpop`](https://docs
 
 ```toml
 [dependencies]
-volga-oauth-client = { version = "0.16" }
+volga-oauth-client = { version = "0.17" }
 ```
 
 ### Feature flags

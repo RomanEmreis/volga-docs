@@ -129,6 +129,11 @@ async fn handle_socket(mut ws: WebSocket) {
 }
 ```
 
+`with_protocols` lists the server's subprotocols in its order of
+preference; the first one the client offers is selected. Before 0.17.0 a
+protocol after the first was compared with only part of the client's
+values and could be missed.
+
 `with_accept_unmasked_frames()` and `without_accept_unmasked_frames()` take
 no arguments.
 

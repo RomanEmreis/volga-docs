@@ -1,6 +1,6 @@
 # Static Files
 
-Volga supports serving static files with features such as directory browsing, a configurable index file name, path prefixing, a content root folder, and a special fallback file.
+Volga supports serving static files with features such as directory browsing, a configurable index file name, path prefixing, a content root folder, a special fallback file, and range requests.
 
 ## Prerequisites
 
@@ -10,7 +10,7 @@ If you're not using the `full` feature set, you need to enable the `static-files
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["static-files"] }
+volga = { version = "0.17", features = ["static-files"] }
 ```
 
 The `static-files` feature implies `middleware`, since middleware is what serves the files.
@@ -260,8 +260,48 @@ async fn main() -> std::io::Result<()> {
 
 The group's middleware runs around the shell as it does around the files.
 
+### A parameter in the prefix
+
+A prefix may carry a route parameter. It matches any one segment and names no directory, so one content root serves every value: `/acme/app.css` and `/globex/app.css` are both `app.css` under the content root, `/acme` is the index file, and the fallback file is the same shell for every tenant.
+
+The group's middleware reads the value through the path extractors, around a file as around a route, so a `filter` or an `authorize` of the group decides who gets the files:
+
+```rust compile
+use volga::{App, Path};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new()
+        .with_host_env(|env| env
+            .with_content_root("static")
+            .with_fallback_file("index.html"));
+
+    // GET /acme/assets/app.js -> static/assets/app.js
+    // GET /acme/settings      -> index.html
+    app.group("/{tenant}", |g| {
+        // Only the tenants the application knows get the files
+        g.filter(|Path(tenant): Path<String>| async move {
+            matches!(tenant.as_str(), "acme" | "globex")
+        });
+        g.use_static_files();
+    });
+
+    app.run().await
+}
+```
+
+Around a file and the fallback file, the path parameters are the prefix's alone, so `Path<String>` reads the tenant at a deep link as well as at `/acme`. Two mounts whose prefixes differ only in the names of their parameters, `/{tenant}` and `/{org}`, are one prefix, and the second is not registered.
+
+::: warning A parameter claims almost every path
+At the top level, `app.group("/{tenant}", ..)` matches any request with at least one segment, and a file answers before a route does: `/api/assets/app.js` is served `assets/app.js` as much as `/acme/assets/app.js` is, and with a fallback file set, every `GET` that no route claims, except `/`, is answered with the shell. A `filter` that accepts only the tenants the application knows keeps the files to them; a literal segment in front of the parameter, `/t/{tenant}`, keeps them to a part of the URL space.
+:::
+
+::: tip Asset URLs have to carry the tenant
+A build that writes its asset URLs from the root, `/assets/app.js`, asks for `app.js` under the tenant `assets`, which is a `404`. Build the assets with a relative base and link to the page with a trailing slash, `/acme/`: from `/acme` the relative URL `assets/app.js` is `/assets/app.js`. Or serve the assets under a literal prefix of their own, a group at `/static`, and let the mount under `/{tenant}` answer with the shell.
+:::
+
 :::warning Two limits of a group mount
-* **The prefix must be literal.** `app.group("/{tenant}", |g| g.use_static_files())` does not serve static files and says so at startup: a mount matches the request target as it is written, while a parameter is matched by the router, which knows nothing about the mount.
+* **A catch-all in the prefix is refused.** `/files/{*rest}` reads the rest of the path and leaves nothing under it to name a file by, so the mount is not registered and a warning says so at startup.
 * **A group's CORS policy does not reach the files**, the fallback file included. A policy is resolved from the route that matched, and a file is served without one, so the policy that applies is the application's — configured with [`with_cors()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_cors). For the same reason a preflight aimed at a file's path is answered as one for an unmatched path.
 :::
 
@@ -301,7 +341,9 @@ Which policy a file gets is decided by the **role** the name it is addressed by 
 
 An asset never changes under the same URL, so it is taken on trust and never revalidated. The shell does change under the same URL, so it is revalidated on every navigation — which costs a `304` and no body while it is unchanged, and picks a deploy up on the next request rather than a day later.
 
-Conditional requests follow RFC 9110: `If-None-Match` wins over `If-Modified-Since` when both are present, `Last-Modified` is compared at whole-second precision so a client's echo of it still matches, validators are read for `GET` and `HEAD` only, and a `304` carries the same `Cache-Control` as the full response.
+Conditional requests are read in the order RFC 9110 §13.2.2 gives them: `If-Match` and `If-Unmodified-Since` are answered `412 Precondition Failed` when they fail, then `If-None-Match`, which wins over `If-Modified-Since`, is answered `304` while it matches, and only then is [`Range`](#range-requests) read. `Last-Modified` is compared at whole-second precision so a client's echo of it still matches, validators are read for `GET` and `HEAD` only, and a `304` carries the same `Cache-Control` as the full response.
+
+`If-Match` compares tags strongly and the server's tags are [weak](#where-the-etag-comes-from), so `If-Match` holds for `*` alone and a client sending a file's `ETag` in it is answered `412`; send the date in `If-Unmodified-Since` instead. `If-None-Match: *` is answered `304` for any file that exists.
 
 ### Configuring the policies
 
@@ -393,6 +435,32 @@ The `ETag` is **weak** whatever it is derived from. RFC 9110 §8.8.1 reserves st
 :::
 
 For a handler attaching one of these policies to a response of its own rather than configuring a server, [`CacheControl::asset()`](https://docs.rs/volga/latest/volga/headers/cache_control/struct.CacheControl.html#method.asset) and `CacheControl::shell()` are the same two defaults as ready `Header<CacheControl>` presets, alongside `no_cache()`, `public()` and the rest.
+
+## Range Requests
+
+Every file is served with `Accept-Ranges: bytes` and its `Content-Length`, and a `GET` for one range of it is answered `206 Partial Content` with that slice and a `Content-Range`, read from the offset the range starts at. That is what resuming a download and seeking in `<video>` or `<audio>` ask for:
+
+```
+> GET /video.mp4 HTTP/1.1
+> Range: bytes=1048576-
+
+< HTTP/1.1 206 Partial Content
+< content-type: video/mp4
+< accept-ranges: bytes
+< content-length: 4194304
+< content-range: bytes 1048576-5242879/5242880
+```
+
+* **A range** is `bytes=0-1023`, `bytes=1024-` (to the end) or `bytes=-512` (the last 512 bytes). One that starts past the end of the file is answered `416 Range Not Satisfiable` with `Content-Range: bytes */5242880`, the length of the file.
+* **Anything else is answered with the whole file**, `200`, as RFC 9110 §14.2 allows: more than one range, a unit other than `bytes`, a `Range` that does not parse, a `HEAD` and an empty file.
+* **The [conditional headers](#caching) are read first.** A request that fails `If-Match` is answered `412`, and one that still matches `If-None-Match` is answered `304`, whatever range it asks for.
+* **`If-Range` serves the range only while the file is the one the client started with.** It compares tags strongly and the server's tags are weak, so a client resuming with the `ETag` is sent the whole file; one resuming with the `Last-Modified` date, as a browser does when the tag it holds is weak, is sent the range while the date is still the file's.
+
+The index file and the fallback file are served in ranges as well. To serve ranges of a file from a handler, use [`file!` with a `RangeRequest`](/volga-docs/en/requests-responses/files.html#ranges).
+
+::: warning Compression sends the whole file
+A range counts the bytes of the file as stored. When the [compression middleware](/volga-docs/en/middleware-infrastructure/compression.html) re-encodes a response, it drops `Range` and `If-Range` from the request, and the client is sent the whole compressed file without `Accept-Ranges`. A client that accepts only `identity`, as a browser does for `<video>`, is served ranges through it.
+:::
 
 ## Host Environment
 

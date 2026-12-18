@@ -22,7 +22,7 @@ Add the following dependencies in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-volga = { version = "0.16" }
+volga = { version = "0.17" }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -121,7 +121,7 @@ This allows you to simplify your `Cargo.toml` dependencies:
 
 ```toml
 [dependencies]
-volga = { version = "0.16" }
+volga = { version = "0.17" }
 ```
 
 Your `main.rs` might then look like this:

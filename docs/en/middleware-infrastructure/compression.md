@@ -8,14 +8,14 @@ To enable response compression, ensure you include the necessary feature in your
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["compression-full"] }
+volga = { version = "0.17", features = ["compression-full"] }
 ```
 
 If you only need specific compression algorithms, specify them explicitly:
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["compression-brotli", "compression-gzip"] }
+volga = { version = "0.17", features = ["compression-brotli", "compression-gzip"] }
 ```
 
 ## Example of usage
@@ -86,5 +86,11 @@ Then you can test in with the `curl` command:
 When a request is received, the compression middleware examines the `Accept-Encoding` HTTP header to determine the appropriate compression algorithm, considering the availability of the required feature and the q-value (q-factor) if multiple options are provided. The middleware then compresses the response body using the selected algorithm and sets the `Content-Encoding` HTTP header accordingly.
 
 If the `Accept-Encoding` header specifies an unsupported algorithm, the request is refused with [`406 Not Acceptable`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/406). The refusal is an error, with `Vary` and `Accept-Encoding` as [error headers](/volga-docs/en/reliability-observability/errors.html#headers-on-an-error), so `map_err` and `map_problem` shape it.
+
+### Ranges
+
+A range counts the bytes of a response as stored, so it cannot be served from a body the middleware re-encodes. When it compresses a response, it drops `Range` and `If-Range` from the request before the handler runs, and the client is sent the whole compressed body, without `Content-Length` and `Accept-Ranges`. A client resuming a compressed download starts over instead of appending the wrong bytes to what it has.
+
+A response negotiated as `identity`, which a browser asks for when it fetches a `<video>`, keeps its `Content-Length` and `Accept-Ranges`, and a `206` from a [static file](/volga-docs/en/middleware-infrastructure/static-files.html#range-requests) or [`file!`](/volga-docs/en/requests-responses/files.html#ranges) passes through as it is.
 
 Here is the [full example](https://github.com/RomanEmreis/volga/blob/main/examples/compression/src/main.rs)

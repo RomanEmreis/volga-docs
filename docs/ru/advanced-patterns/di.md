@@ -6,7 +6,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.16", features = ["di"] }
+volga = { version = "0.17", features = ["di"] }
 ```
 
 ## Жизненные циклы кратко
@@ -16,6 +16,7 @@ volga = { version = "0.16", features = ["di"] }
 | Singleton | один на всё приложение | `add_singleton(value)` |
 | Scoped | один на запрос, общий для обработчика и его middleware | `add_scoped_factory(f)`, `add_scoped_default::<T>()`, `add_scoped::<T>()` |
 | Transient | новый при каждом резолве | `add_transient_factory(f)`, `add_transient_default::<T>()`, `add_transient::<T>()` |
+| [Слот](#слоты) | один на запрос, его заполняет middleware | `add_scoped_slot::<T>()` |
 
 `T` должен быть [`Send`](https://doc.rust-lang.org/std/marker/trait.Send.html) и [`Sync`](https://doc.rust-lang.org/std/marker/trait.Sync.html), потому что один экземпляр может обслуживать несколько запросов одновременно.
 
@@ -170,6 +171,45 @@ Transient-сервис создаётся заново **при каждом р�
 
 Transient, полученный через [`Container::resolve`](https://docs.rs/volga/latest/volga/di/struct.Container.html#method.resolve), перемещается из контейнера, а не клонируется. Это стоит знать для типа, у которого `Clone` или `Drop` имеют побочные эффекты.
 
+## Слоты
+
+Значение, которое middleware вычисляет для запроса, например загруженную сессию или найденного арендатора, доходит до обработчика через слот. [`add_scoped_slot::<T>()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.add_scoped_slot) регистрирует его: контейнер никогда не строит `T`, middleware заполняет его раз на запрос через экстрактор [`Slot<T>`](https://docs.rs/volga/latest/volga/di/struct.Slot.html), а обработчик читает как `Dc<T>`, так же как любой scoped-сервис:
+
+```rust compile
+use volga::{App, di::{Dc, Slot}, headers::HttpHeaders, middleware::Next, ok};
+
+struct Session {
+    user: String,
+}
+
+async fn load_session(headers: &HttpHeaders) -> Session {
+    // e.g. a database or a cache lookup
+    let user = headers.get_raw("x-user").and_then(|v| v.to_str().ok()).unwrap_or("guest");
+    Session { user: user.into() }
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new();
+
+    app.add_scoped_slot::<Session>();
+
+    app.with(|headers: HttpHeaders, slot: Slot<Session>, next: Next| async move {
+        slot.fill(load_session(&headers).await)?;
+        next.await
+    });
+
+    // GET /me with `x-user: alice` -> hello, alice
+    app.map_get("/me", |session: Dc<Session>| async move { ok!("hello, {}", session.user) });
+
+    app.run().await
+}
+```
+
+* **Чтение до заполнения — ошибка.** `Dc<T>` отвечает `500` и оставляет слот пустым, поэтому заполнение дальше по конвейеру всё равно пройдёт. Принимайте `Option<Dc<T>>`, где слот может остаться пустым, например для запроса без сессии.
+* **Слот заполняется один раз.** Второй `fill` возвращает ошибку.
+* **[Проверка при старте](#граф-проверяется-при-старте) знает о слотах.** `App::run` отказывается запускаться, когда зарегистрированный сервис зависит от слота, из которого контейнер его никогда не построит, и когда `Slot<T>` заполняет тип, зарегистрированный с другим временем жизни.
+
 ## Изменение зависимости
 
 [`Dc<T>`](https://docs.rs/volga/latest/volga/di/dc/struct.Dc.html) — это ссылка на экземпляр, который контейнер разделяет между потребителями, поэтому он даёт `&T` и никогда `&mut T`. **Singleton** разделяют все запросы, которые обслуживает приложение, а **Scoped** — всё, что резолвит его в течение одного запроса, обработчик и его middleware в том числе. Состояние, которое меняют обработчики, живёт внутри `T` за внутренней изменяемостью (interior mutability), и методы `T` меняют его через `&self`:
@@ -310,5 +350,6 @@ app.with(|cache: Dc<InMemoryCache>, next: Next| async move {
 - **Singleton**: Общий экземпляр на весь жизненный цикл приложения.
 - **Scoped**: Новый экземпляр для каждого HTTP-запроса.
 - **Transient**: Новый экземпляр при каждом запросе к контейнеру.
+- **Слот**: Одно значение на запрос, его заполняет middleware, а читают как `Dc<T>`.
 
 Более сложные примеры можно найти [здесь](https://github.com/RomanEmreis/volga/blob/main/examples/dependency_injection/src/main.rs).

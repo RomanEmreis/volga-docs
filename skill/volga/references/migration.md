@@ -7,6 +7,7 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Error | Cause | Fix |
 |---|---|---|
+| `no method named without_host_validation` / `add_scoped_slot` on `App`, `with_max_local_streams` on `Http2Limits`, `graceful_shutdown` on `TestServer`; `cannot find type RangeRequest` / `Slot`; `file!` refusing a third argument | before 0.17.0 | upgrade to 0.17.0 — nothing else changes at compile time |
 | `no method named without_no_delay` / `with_backlog` on `App` | before 0.16.0 | upgrade to 0.16.0 — nothing else changes at compile time |
 | `no method named with_ui_kind` / `with_ui_assets_url` on `OpenApiConfig`, `no method named with_slow_poll_warning` on `TracingConfig`, or `cannot find type OpenApiUi` | before 0.15.2 | upgrade to 0.15.2 — nothing else changes at compile time |
 | `no method named with_header_read_timeout`, `no function try_from_secret`, `no function attachment` on `ContentDisposition`, or `file!` refusing a `String` name | before 0.15.1 | upgrade to 0.15.1 — a security release, nothing else changes at compile time |
@@ -64,6 +65,11 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Symptom | Cause |
 |---|---|
+| an HTTP/1.1 client (a raw-socket health check, an embedded device) gets `400` `Missing Host header.`, `Multiple Host headers.` or `Invalid Host header.` | 0.17.0: the `Host` check. Fix the client, or `without_host_validation()` / `[server] host_validation = false` |
+| a response with a non-ASCII header value given as a string fails instead of being sent | 0.17.0 requires `http` 1.6, whose string conversions refuse non-ASCII. Encode the value, or `HeaderValue::from_bytes` |
+| a static file answers `412` to `If-Match` with its `ETag`, or to `If-Unmodified-Since` | 0.17.0: preconditions are evaluated, and the tags are weak, so `If-Match` holds for `*` alone. Send the date |
+| a static file answers `206` or `416`, or a cache stores partial responses it did not see before | 0.17.0: one `bytes` range is served. Expected |
+| an `identity` response through `use_compression()` keeps `Content-Length` / `Accept-Ranges`; a compressed download no longer resumes | 0.17.0: ranges are dropped from a request whose response is re-encoded. Expected |
 | an HTTP/1 keep-alive connection is closed after 30 s idle; a proxy or client pool sees an occasional request fail on a reused connection | 0.16.0: the header read timeout is 30 s by default and also bounds the wait for the next request. Keep the pool's idle timeout below 30 s, or raise it with `with_header_read_timeout`; `Limit::Unlimited` turns it off |
 | a client that is slow to send its request head, or to finish a TLS handshake, is disconnected after 30 s | 0.16.0: the header read timeout is on by default |
 | a task handed the request's `CancellationToken` stops when an HTTP/2 client resets its stream | 0.16.0: each request has its own token, cancelled when the request is dropped unanswered. Work that must finish takes its own token |
@@ -165,6 +171,30 @@ is rejected for no obvious reason, look here before rewriting anything.
 | a debug build warns `OpenAPI: ... is described as ...` at startup, or the spec shows another route's parameter name | 0.11.2: routes naming one position differently share one templated path. Name the parameters alike |
 
 ## Version-by-version
+
+### 0.17.0 — `Host` checked, static ranges and preconditions, slots
+Nothing stops compiling; some answers change.
+
+* **`Host` is checked** (RFC 9112 Section 3.2): an HTTP/1.1 request without
+  it, with two, or with an empty or malformed one answers `400` before any
+  middleware. `without_host_validation()` / `host_validation = false`
+  turns it off. The HTTPS redirection port reads `Host` through the same
+  check.
+* **Static files evaluate every precondition and serve ranges**: a failed
+  `If-Match` / `If-Unmodified-Since` is `412`, `If-None-Match: *` is `304`,
+  one `bytes` range is `206` (past the end `416`), and every file carries
+  `Accept-Ranges` and `Content-Length`. `If-Range` holds for the exact
+  `Last-Modified` only.
+* **Compression drops `Range` / `If-Range`** from a request whose response
+  it re-encodes, and keeps `Content-Length` / `Accept-Ranges` on `identity`.
+* **New:** ranged `file!` with `RangeRequest`; `add_scoped_slot::<T>()` and
+  `Slot<T>`; static files under a group prefix with a parameter;
+  `Http2Limits::with_max_local_streams` (experimental, off);
+  `TestServer::graceful_shutdown`.
+* **Fixed:** `with_protocols` selects a subprotocol both sides support;
+  multipart parts with non-ASCII names build with `http` 1.6.
+* `http` 1.6 is required; its string conversions refuse non-ASCII header
+  values.
 
 ### 0.16.0 — header read timeout and `TCP_NODELAY` on, a token per request
 Nothing stops compiling; connection defaults change.
@@ -931,6 +961,22 @@ Nothing to rewrite. Check three things instead:
    panic, drop the call; if it installed `ring` for volga to use, volga runs
    on aws-lc-rs now.
 5. Only if many small writes matter more than latency, `without_no_delay()`.
+
+## Upgrading 0.16.x → 0.17.0
+
+1. Bump to `volga = "0.17"`. Nothing stops compiling.
+2. If HTTP/1.1 clients other than browsers and common libraries reach the
+   server, check that each sends one `Host` with a host in it; otherwise fix
+   them or call `without_host_validation()`.
+3. Search for header values given as strings that may hold non-ASCII text
+   (user input, names, other languages): encode them or build them with
+   `HeaderValue::from_bytes`.
+4. If a client sends a static file's `ETag` in `If-Match`, switch it to
+   `If-Unmodified-Since` or `*`; the weak tag now answers `412`.
+5. Replace a scoped `OnceLock` service that a middleware fills with
+   `add_scoped_slot::<T>()` and `Slot<T>`.
+6. To let downloads served by a handler resume, take a `RangeRequest` and
+   pass it to `file!` with an `ETag` or `Last-Modified` in its headers.
 
 ## Upgrading 0.8.x → 0.9.x, in order
 

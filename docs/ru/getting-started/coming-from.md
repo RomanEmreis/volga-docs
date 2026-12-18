@@ -147,6 +147,7 @@ async fn create_user(Json(user): Json<User>, users: Dc<Users>) -> HttpResult {
 | Middleware | `app.Use(async (ctx, next) => ..)` | servlet `Filter` | `func(http.Handler) http.Handler` | [`with()`, `wrap()`](/volga-docs/ru/middleware-infrastructure/middleware.html#код-вокруг-обработчика) |
 | Фильтр эндпоинта | `AddEndpointFilter` | `HandlerInterceptor` | middleware | [`filter()`](/volga-docs/ru/middleware-infrastructure/middleware.html#фильтры) |
 | Внедрение зависимостей | `AddSingleton`, `AddScoped`, `AddTransient` | `@Service`, `@Scope` | ручная сборка зависимостей | [`add_singleton`, `add_scoped_factory`, `add_transient_factory`, `Dc<T>`](/volga-docs/ru/advanced-patterns/di.html) |
+| Значение из middleware в обработчик | `HttpContext.Items` | атрибут запроса, `@RequestAttribute` | `context.WithValue` | [`add_scoped_slot`, `Slot<T>`](/volga-docs/ru/advanced-patterns/di.html#слоты) |
 | Конфигурация | `appsettings.json`, `IOptions<T>` | `application.yml`, `@ConfigurationProperties` | переменные окружения, флаги | [`app_config.toml`, `Config<T>`](/volga-docs/ru/middleware-infrastructure/config-files.html) |
 | Валидация | Data Annotations, FluentValidation | `@Valid`, Bean Validation | `go-playground/validator` | [`Valid<T>`, `Validate`](/volga-docs/ru/requests-responses/validation.html) |
 | JWT-аутентификация | `AddJwtBearer`, `RequireAuthorization` | Spring Security | middleware | [`with_bearer_auth`, `authorize`](/volga-docs/ru/security-access/auth.html) |
@@ -154,6 +155,7 @@ async fn create_user(Json(user): Json<User>, users: Dc<Users>) -> HttpResult {
 | Rate limiting | `AddRateLimiter` | Bucket4j | `x/time/rate` | [`with_token_bucket`, `token_bucket`](/volga-docs/ru/middleware-infrastructure/rate-limiting.html) |
 | OpenAPI | `AddOpenApi`, Swashbuckle | springdoc-openapi | swaggo | [`with_open_api`, `use_open_api`](/volga-docs/ru/middleware-infrastructure/openapi.html) |
 | Статические файлы | `UseStaticFiles` | `resources/static` | `http.FileServer` | [`use_static_files`](/volga-docs/ru/middleware-infrastructure/static-files.html) |
+| Запросы диапазонов | `Results.File(.., enableRangeProcessing: true)` | `ResourceRegion` | `http.ServeContent` | [статические файлы, `file!` с `RangeRequest`](/volga-docs/ru/requests-responses/files.html#диапазоны) |
 | Отмена запроса | `HttpContext.RequestAborted` | | `r.Context().Done()` | [`CancellationToken`](/volga-docs/ru/reliability-observability/cancellation.html) |
 | Плавное завершение работы | `IHostApplicationLifetime` | `server.shutdown=graceful` | `srv.Shutdown(ctx)` | [встроено, `ShutdownHandle`](/volga-docs/ru/reliability-observability/graceful-shutdown.html) |
 | Интеграционные тесты | `WebApplicationFactory` | `@SpringBootTest`, `MockMvc` | `httptest.NewServer` | [`TestServer`](/volga-docs/ru/reliability-observability/testing.html) |

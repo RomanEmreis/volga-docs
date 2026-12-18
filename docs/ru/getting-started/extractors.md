@@ -64,6 +64,7 @@ async fn main() -> std::io::Result<()> {
 | `Cookies`, `SignedCookies`, `PrivateCookies` | cookie (фичи `cookie`, `signed-cookie`, `private-cookie`) | [Cookies](/volga-docs/ru/requests-responses/cookie.html) |
 | `Method`, `Uri` | метод и URI запроса | |
 | `ClientIp` | адрес клиента | |
+| `RangeRequest` | `Range` и `If-Range` запроса `GET` | [Работа с файлами](/volga-docs/ru/requests-responses/files.html#диапазоны) |
 | `Bearer`, `Basic`, `Authenticated<T>` | учётные данные и проверенные claims (фича `auth`) | [Аутентификация и авторизация](/volga-docs/ru/security-access/auth.html) |
 
 ### Из приложения
@@ -71,6 +72,7 @@ async fn main() -> std::io::Result<()> {
 | Тип | Что даёт | Страница |
 |---|---|---|
 | `Dc<T>` | сервис из DI-контейнера (фича `di`) | [Внедрение зависимостей](/volga-docs/ru/advanced-patterns/di.html) |
+| `Slot<T>` | значение запроса, которое заполняет middleware (фича `di`) | [Внедрение зависимостей](/volga-docs/ru/advanced-patterns/di.html#слоты) |
 | `Config<T>` | секцию файла конфигурации (фича `config`) | [Файлы конфигурации](/volga-docs/ru/middleware-infrastructure/config-files.html) |
 | `CancellationToken` | сигнал о том, что клиент ушёл | [Отмена запросов](/volga-docs/ru/reliability-observability/cancellation.html) |
 | `ShutdownHandle` | способ остановить сервер из обработчика | [Плавное завершение работы](/volga-docs/ru/reliability-observability/graceful-shutdown.html) |

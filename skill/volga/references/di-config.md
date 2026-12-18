@@ -128,6 +128,35 @@ built for **every** injection, not once per request. A transient resolved
 through `Container::resolve` is moved out rather than cloned since 0.10.1, so
 a `Clone` or `Drop` with side effects runs one time less per resolution.
 
+### Slots: a value from middleware to the handler (0.17.0)
+
+`add_scoped_slot::<T>()` registers a value per request that the container
+never builds: a middleware fills it once through the `Slot<T>` extractor,
+and handlers read it as `Dc<T>`. It replaces a scoped `OnceLock` service.
+
+```rust
+use volga::{di::{Dc, Slot}, headers::HttpHeaders, middleware::Next, ok};
+
+struct Session { user: String }
+
+app.add_scoped_slot::<Session>();
+
+app.with(|headers: HttpHeaders, slot: Slot<Session>, next: Next| async move {
+    let user = headers.get_raw("x-user").and_then(|v| v.to_str().ok()).unwrap_or("guest");
+    slot.fill(Session { user: user.into() })?;   // a second fill is an error
+    next.await
+});
+
+app.map_get("/me", |s: Dc<Session>| async move { ok!("{}", s.user) });
+```
+
+* A `Dc<T>` read before the fill answers `500` and leaves the slot empty;
+  take `Option<Dc<T>>` where it may stay empty.
+* `App::run` refuses to start on a service depending on a slot, and on a
+  `Slot<T>` whose `T` is registered with another lifetime.
+* `volga-di` itself: `ContainerBuilder::register_scoped_slot`,
+  `Container::fill`, `Dependencies::fills`.
+
 ### The graph is validated at startup (0.10.1)
 
 `App::run()` checks the container before it binds anything and returns an
@@ -272,7 +301,7 @@ These are applied automatically and need no `bind_section`:
 
 | Section | Feature | Fields |
 |---|---|---|
-| `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none; without the key 30 s since 0.16.0) |
+| `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none; without the key 30 s since 0.16.0), `host_validation` (0.17.0+, `false` turns the `Host` check off; on without the key) |
 | `[tls]` | `tls` | certificate and key paths, redirection, HSTS |
 | `[tracing]` | `tracing` | `include_header`, `span_header_name`, `slow_poll_warning_ms` (0.15.2+, `0` = none) |
 | `[openapi]` | `openapi` | `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind` (0.15.2+, `"swagger"` / `"scalar"`), `ui_assets_url` (0.15.2+) |

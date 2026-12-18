@@ -8,7 +8,7 @@ Volga's [`TestServer`](/volga-docs/en/reliability-observability/testing.html) is
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.16", features = ["test"] }
+volga = { version = "0.17", features = ["test"] }
 serde_json = "1"
 ```
 
@@ -189,7 +189,7 @@ Each `#[tokio::test]` is an async test that runs on its own Tokio runtime.
 }
 ```
 
-`server.shutdown()` stops the server and waits for it, so each test ends at a known point.
+`server.shutdown()` stops the server at once, so each test ends at a known point.
 
 ## Run Them
 
