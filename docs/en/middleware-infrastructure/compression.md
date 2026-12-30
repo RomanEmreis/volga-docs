@@ -83,7 +83,7 @@ Then you can test in with the `curl` command:
 
 ## How it works
 
-When a request is received, the compression middleware examines the `Accept-Encoding` HTTP header to determine the appropriate compression algorithm, considering the availability of the required feature and the q-value (q-factor) if multiple options are provided. The middleware then compresses the response body using the selected algorithm and sets the `Content-Encoding` HTTP header accordingly.
+When a request is received, the compression middleware examines the `Accept-Encoding` HTTP header to determine the appropriate compression algorithm, considering the availability of the required feature and the q-value (q-factor) if multiple options are provided. The middleware then compresses the response body using the selected algorithm and sets the `Content-Encoding` HTTP header accordingly. An algorithm whose q-value is not a number from 0 to 1 is ignored.
 
 If the `Accept-Encoding` header specifies an unsupported algorithm, the request is refused with [`406 Not Acceptable`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/406). The refusal is an error, with `Vary` and `Accept-Encoding` as [error headers](/volga-docs/en/reliability-observability/errors.html#headers-on-an-error), so `map_err` and `map_problem` shape it.
 

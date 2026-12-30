@@ -204,6 +204,25 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
+## Что выводится из типа
+
+Схема тела запроса или параметров query берётся из типа, который принимает экстрактор. Волга десериализует этот тип из значений-заглушек и записывает, что он запрашивает, поэтому документ показывает его так, как его читает serde, с учётом `rename` и `skip`:
+
+| Тип | Как описывается |
+|---|---|
+| Структура | объект с её полями; `Option` допускает `null` и не обязателен |
+| Newtype, например `struct UserId(u64)` | то, что он оборачивает |
+| Перечисление без данных | строка со списком допустимых имён |
+| Перечисление с данными | `oneOf` из его вариантов |
+| `Uuid`, `IpAddr`, `NonZeroU32` и другие типы, которые проверяют значение | то, из чего они читаются: строка или целое число |
+| Тип, который содержит сам себя, например дерево | его форма до уровня, на котором он повторяется |
+| Map | объект без свойств |
+| `serde_json::Value` | произвольное значение |
+| Перечисление с `#[serde(tag = "..")]` или `#[serde(untagged)]`, кортеж | произвольное значение, [с сообщением при запуске](#перечисления-которые-serde-читает-как-произвольное-значение) |
+| Структура с `#[serde(flatten)]` | объект без свойств, [с сообщением при запуске](#описание-типа-вручную) |
+
+Тело JSON получает ещё и пример, составленный из заглушек. У тела с обязательным полем, которое проверяет значение, например `Uuid`, примера нет: сервер бы его отклонил.
+
 ## Описание типа вручную
 
 serde читает структуру с полем `#[serde(flatten)]` как map, чтобы собрать ключи, которые структура не называет, — а map не говорит, какие ключи принимает. Ни одно поле такой структуры не выводится, включая объявленные рядом с flatten-полем: тело `Json<T>` или `Form<T>` описывается как объект без свойств (или как произвольное значение, если структура лежит внутри него, например в `Vec`), а `Query<T>` не описывает ни одного параметра.
@@ -245,6 +264,50 @@ async fn main() -> std::io::Result<()> {
 ```
 
 Параметр, уже описанный под тем же именем, заменяется, а вход, описанный вручную, пропадает из [`undescribed_inputs()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiRouteConfig.html#method.undescribed_inputs) — списка, из которого строится сообщение при запуске. О настоящих map, например о теле `HashMap<String, T>`, не сообщается.
+
+### Перечисления, которые serde читает как произвольное значение
+
+Перечисление с `#[serde(tag = "..")]` или `#[serde(untagged)]` serde сначала читает как произвольное значение и только потом сопоставляет с вариантами, поэтому вывести их нельзя. Поле такого типа описывается как произвольное значение, кортеж тоже; поля рядом с ним описываются как обычно. Варианты перечисляются через [`OpenApiSchema::one_of()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiSchema.html#method.one_of) и [`with_enum()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiSchema.html#method.with_enum):
+
+```rust compile
+use serde::Deserialize;
+use volga::{App, Json, openapi::OpenApiSchema};
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Payment {
+    Cash,
+    Card { number: String },
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new().with_open_api(|config| config.with_ui());
+    app.use_open_api();
+
+    let schema = OpenApiSchema::one_of([
+        OpenApiSchema::object()
+            .with_property("type", OpenApiSchema::string().with_enum(["cash"]))
+            .with_required(["type"]),
+        OpenApiSchema::object()
+            .with_property("type", OpenApiSchema::string().with_enum(["card"]))
+            .with_property("number", OpenApiSchema::string())
+            .with_required(["type", "number"]),
+    ]);
+
+    app.map_post("/payments", |payment: Json<Payment>| match payment.into_inner() {
+        Payment::Cash => "cash".to_string(),
+        Payment::Card { number } => number,
+    })
+    .open_api(|cfg| cfg.with_request_schema(schema));
+
+    app.run().await
+}
+```
+
+[`UndescribedInput::any_values()`](https://docs.rs/volga/latest/volga/openapi/struct.UndescribedInput.html#method.any_values) называет места, описанные как произвольное значение, например `Order.payment`.
+
+### Параметры пути
 
 Параметры пути всегда называются по шаблону маршрута, что бы ни описывал экстрактор, поэтому их типы указываются там же: `{id:integer}`.
 

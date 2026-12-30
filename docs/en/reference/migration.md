@@ -7,6 +7,22 @@ The guides describe the current release, **0.17**. This page lists what changes 
 
 To upgrade across several releases, read every section between your version and the current one. Releases before 0.10 are in the [CHANGELOG](https://github.com/RomanEmreis/volga/blob/main/CHANGELOG.md). The [agent skill](/volga-docs/en/agent-skill.html) carries the same notes, so a coding agent can do the upgrade for you.
 
+## 0.17.1
+
+A security release: upgrade if clients you do not trust reach the server. Nothing stops compiling.
+
+**Compiles, answers differently:**
+
+* A CORS preflight about a route without a policy is answered `405`, or by the `OPTIONS` route mapped on that path. Before, it ran the handler of the method it asked about, so a preflight for `DELETE` deleted. See [CORS on Unmatched Requests](/volga-docs/en/middleware-infrastructure/cors.html#cors-on-unmatched-requests).
+* A rate limiter keeps the state of a client until its limit has recovered. Before, a token bucket and a GCRA limiter dropped it after an idle minute, so `Gcra::new(0.01, 1)`, one request per 100 seconds, let one through every 61, and a short `with_eviction()` did the same to every algorithm. A slow limit is enforced now, so its clients may see more `429`: check that its numbers are the ones you mean. See [Eviction](/volga-docs/en/middleware-infrastructure/rate-limiting.html#eviction).
+* `by::ip()` behind `with_trusted_proxies()` reads all the lines of `Forwarded` and `X-Forwarded-For`, takes an address with a port, and falls back to the proxy's address at an element it cannot read. Before, it read the first line alone, which the client may have written, and all the clients of a proxy that writes ports shared one limit. See [Behind a Proxy](/volga-docs/en/middleware-infrastructure/rate-limiting.html#behind-a-proxy).
+* Connections to the port of the [HTTPS redirection](/volga-docs/en/protocols-realtime/https.html#https-redirection) count towards `with_max_connections()` and have the header read timeout. Raise the limit if the app comes close to it.
+* An algorithm in `Accept-Encoding` whose q-value is not a number from 0 to 1 is ignored, so `gzip;q=5` alone is answered `406`. A header such as `gzip;` no longer panics.
+* Routes on one path for methods `http::Method` has no constant for, such as `QUERY` and `PURGE`, are separate. Before, the second one replaced the first together with its middleware, and answered any other such method, which is a `405` now.
+* The OpenAPI document describes inputs it used to leave out or get wrong: enums, newtypes, `char`, and types that check their value, such as `Uuid`. A `serde_json::Value` is any value instead of an object. Regenerate the clients built from the document, and update the tests that compare it. See [What Is Inferred](/volga-docs/en/middleware-infrastructure/openapi.html#what-is-inferred).
+
+**New:** `OpenApiSchema::one_of()` and `with_enum()` [describe an enum by hand](/volga-docs/en/middleware-infrastructure/openapi.html#enums-serde-reads-as-any-value). A body or query type may contain itself with the `openapi` feature on; mapping such a route used to abort the process. The server goes on accepting connections after an error to accept one, such as running out of file descriptors, where it used to stop.
+
 ## 0.17.0
 
 The server checks `Host`, the static file server evaluates every precondition and serves ranges, and `http` 1.6 refuses non-ASCII header values given as strings. Nothing stops compiling.

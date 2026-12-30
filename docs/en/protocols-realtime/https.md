@@ -180,7 +180,7 @@ The `Location` is built from the host the request was **addressed to**, with the
 
 A request with no usable host is answered `400`, as RFC 9112 §3.2 requires: the redirection reads `Host` through the same [check](/volga-docs/en/protocols-realtime/http.html#the-host-header) as the application port, so it refuses what that port refuses, and also a `Host` whose host is empty, such as `:8080`. There is nowhere to send it.
 
-The listener itself serves HTTP/1.1 and HTTP/2, so a browser — which speaks HTTP/1.1 to a plaintext port — is redirected whatever the `http2` feature is set to.
+The listener itself serves HTTP/1.1 and HTTP/2, so a browser — which speaks HTTP/1.1 to a plaintext port — is redirected whatever the `http2` feature is set to. Its connections count towards [`with_max_connections()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_max_connections) together with those of the application port, and have the same [header read timeout](/volga-docs/en/protocols-realtime/http.html#header-read-timeout).
 
 ## HTTP Strict Transport Security Protocol (HSTS)
 

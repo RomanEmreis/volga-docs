@@ -7,6 +7,7 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Error | Cause | Fix |
 |---|---|---|
+| `no function named one_of` / `no method named with_enum` on `OpenApiSchema`, `no method named any_values` on `UndescribedInput` | before 0.17.1 | upgrade to 0.17.1 — a security release, nothing else changes at compile time |
 | `no method named without_host_validation` / `add_scoped_slot` on `App`, `with_max_local_streams` on `Http2Limits`, `graceful_shutdown` on `TestServer`; `cannot find type RangeRequest` / `Slot`; `file!` refusing a third argument | before 0.17.0 | upgrade to 0.17.0 — nothing else changes at compile time |
 | `no method named without_no_delay` / `with_backlog` on `App` | before 0.16.0 | upgrade to 0.16.0 — nothing else changes at compile time |
 | `no method named with_ui_kind` / `with_ui_assets_url` on `OpenApiConfig`, `no method named with_slow_poll_warning` on `TracingConfig`, or `cannot find type OpenApiUi` | before 0.15.2 | upgrade to 0.15.2 — nothing else changes at compile time |
@@ -65,6 +66,13 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Symptom | Cause |
 |---|---|
+| a CORS preflight is answered `405` where it was a `200` from the handler | 0.17.1: the route has no CORS policy (`disable_cors`, or no `cors_with` and no default one), and its handler no longer runs for a preflight. Give it a policy if browsers of other origins call it |
+| clients of a slow rate limit get more `429` | 0.17.1: their state is kept until the limit has recovered, not for a minute or a short `with_eviction`. Check the numbers of the limit |
+| `by::ip()` puts all the clients behind a proxy under one limit | the proxy is not in `with_trusted_proxies`; or, before 0.17.1, it writes addresses with a port |
+| connections are refused at `with_max_connections` sooner than before | 0.17.1: those to the HTTPS redirection port count too. Raise the limit |
+| the server runs but accepts no connection until a restart | before 0.17.1, an error to accept one, such as running out of file descriptors, ended the accept loop. Upgrade |
+| the process aborts with a stack overflow at startup, with `openapi` on | before 0.17.1, a body or query type that contains itself. Upgrade |
+| a client generated from the OpenAPI document, or a snapshot of it, changed | 0.17.1: enums, newtypes, `char` and `Uuid` fields are described; `serde_json::Value` is any value. Regenerate |
 | an HTTP/1.1 client (a raw-socket health check, an embedded device) gets `400` `Missing Host header.`, `Multiple Host headers.` or `Invalid Host header.` | 0.17.0: the `Host` check. Fix the client, or `without_host_validation()` / `[server] host_validation = false` |
 | a response with a non-ASCII header value given as a string fails instead of being sent | 0.17.0 requires `http` 1.6, whose string conversions refuse non-ASCII. Encode the value, or `HeaderValue::from_bytes` |
 | a static file answers `412` to `If-Match` with its `ETag`, or to `If-Unmodified-Since` | 0.17.0: preconditions are evaluated, and the tags are weak, so `If-Match` holds for `*` alone. Send the date |
@@ -171,6 +179,34 @@ is rejected for no obvious reason, look here before rewriting anything.
 | a debug build warns `OpenAPI: ... is described as ...` at startup, or the spec shows another route's parameter name | 0.11.2: routes naming one position differently share one templated path. Name the parameters alike |
 
 ## Version-by-version
+
+### 0.17.1 — preflights, rate limits that hold, enums in OpenAPI
+A security release. Nothing stops compiling; some answers change.
+
+* **A CORS preflight does not run a handler.** About a route without a
+  policy it is routed as any other `OPTIONS` request: to the `OPTIONS` route
+  on that path, or `405`. Before, it ran the handler of the method in
+  `Access-Control-Request-Method`, after the middleware of the route.
+* **A rate limit holds until it recovers.** The eviction period is at least
+  `capacity / refill_rate` (token bucket), `burst / rate_per_second` (GCRA),
+  one fixed window or two sliding ones; a shorter one is raised. The
+  in-memory stores also release the keys that never come back.
+* **`by::ip()` behind `with_trusted_proxies`** reads every line of
+  `Forwarded` / `X-Forwarded-For`, addresses with a port included, and ends
+  at an element it cannot read with the address of the peer.
+* **The server goes on accepting** after an error to accept a connection. The
+  HTTPS redirection port does too, and has the header read timeout and a
+  share of `with_max_connections`.
+* `Accept-Encoding: gzip;` no longer panics, and an algorithm whose q-value
+  is not from 0 to 1 is ignored. Routes on one path for methods without a
+  constant in `http::Method` (`QUERY`, `PURGE`) are separate. With
+  `use_oauth`, a client that disconnects no longer cancels the fetch of the
+  issuer's keys, which answered every token `503` for the refresh cooldown.
+* **OpenAPI** describes enums, newtypes, `char`, types that check their value
+  and types that contain themselves. **New:** `OpenApiSchema::one_of`,
+  `OpenApiSchema::with_enum`, `UndescribedInput::any_values`.
+* Files are read 16 KiB at a time instead of 4, and a file that grows while
+  it is served sends no more than its `Content-Length`.
 
 ### 0.17.0 — `Host` checked, static ranges and preconditions, slots
 Nothing stops compiling; some answers change.
@@ -977,6 +1013,19 @@ Nothing to rewrite. Check three things instead:
    `add_scoped_slot::<T>()` and `Slot<T>`.
 6. To let downloads served by a handler resume, take a `RangeRequest` and
    pass it to `file!` with an `ETag` or `Last-Modified` in its headers.
+
+## Upgrading 0.17.0 → 0.17.1
+
+1. `cargo update -p volga`. Nothing stops compiling.
+2. With `use_cors`, find the routes without a policy (`disable_cors`, or no
+   `cors_with` when there is no default policy). If browsers of other origins
+   call one, give it a policy: its preflight answers `405` now.
+3. Check the rate limits that take longer than a minute to recover, or that
+   set a short `with_eviction`: they are enforced as written now.
+4. If the app redirects HTTP to HTTPS and sets `with_max_connections`, leave
+   room for the connections to the redirection port.
+5. Regenerate the clients built from the OpenAPI document. Describe an enum
+   with `tag` or `untagged` with `one_of` and `with_enum`.
 
 ## Upgrading 0.8.x → 0.9.x, in order
 

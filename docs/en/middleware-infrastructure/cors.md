@@ -151,6 +151,8 @@ The same goes for every error that passes the CORS middleware: a handler's `Err`
 
 A **preflight** is still answered `204` only for a route that exists — answering one for a path or a method the router did not match would advertise an endpoint that is not there. Those requests fall through to the `404` / `405` and pick the headers up on the way out. The CORS middleware tells the two apart with [`matched_route()`](https://docs.rs/volga/latest/volga/middleware/struct.HttpContext.html#method.matched_route).
 
+A preflight about a route **without a policy** — one with `disable_cors()`, or one without `cors_with()` when there is no default policy — is routed like any other `OPTIONS` request: to the handler mapped for `OPTIONS` on that path, or to a `405`. It never reaches the handler of the method it asks about.
+
 ::: warning Static files
 A [route group's](/volga-docs/en/getting-started/route-groups.html) CORS policy does not reach the files that group serves. A policy is resolved from the route that matched, and a static file is served without one, so the policy that applies to files is the **application's** — the one configured with [`with_cors()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_cors). For the same reason a preflight aimed at a file's path is answered as one for an unmatched path: a `404` carrying the policy's headers rather than a `204`. Cross-origin `GET`s of static content never send one anyway.
 :::

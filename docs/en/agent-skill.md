@@ -4,7 +4,7 @@ A packaged [Agent Skill](https://agentskills.io/specification) that teaches a
 coding assistant to write Volga correctly — the same material as this site,
 reorganised for a model rather than a reader.
 
-<SkillDownload href="/volga-skill.zip" label="Download volga-skill.zip" note="~85 KiB · MIT · tracks volga 0.17.0" />
+<SkillDownload href="/volga-skill.zip" label="Download volga-skill.zip" note="~104 KiB · MIT · tracks volga 0.17.1" />
 
 Source: [`skill/volga`](https://github.com/RomanEmreis/volga-docs/tree/main/skill/volga).
 
@@ -33,6 +33,7 @@ compile while they answer differently:
 | 0.15.2 | A line break in a server-sent event's value no longer starts another field |
 | 0.16.0 | The header read timeout and `TCP_NODELAY` are on by default; each request has its own `CancellationToken` |
 | 0.17.0 | `Host` is checked; `http` 1.6 refuses non-ASCII header values given as strings |
+| 0.17.1 | A rate limit holds until it recovers; a preflight never runs the handler of a route without a CORS policy |
 
 So the typical mistake is not a forgotten method name. It is an assistant that:
 
@@ -57,7 +58,7 @@ The skill front-loads exactly those traps, then routes to detail on demand.
 | `references/security.md` | Basic auth, JWT, authorizers, OAuth 2.1 / OIDC, the client crate, TLS, HSTS |
 | `references/realtime.md` | WebSockets, WebSocket-over-HTTP/2, Server-Sent Events |
 | `references/operations.md` | Feature flags, graceful shutdown, cancellation, tracing, OpenAPI and hand-written schemas, `TestServer` |
-| `references/migration.md` | Symptom → cause, and the 0.16.x → 0.17.0, 0.15.x → 0.16.0, 0.15.1 → 0.15.2, 0.15.0 → 0.15.1, 0.14.x → 0.15.0, 0.14.0 → 0.14.1, 0.13.x → 0.14.0, 0.13.2 → 0.13.3, 0.13.1 → 0.13.2, 0.13.0 → 0.13.1, 0.12.x → 0.13.0, 0.11.x → 0.12.0, 0.10.x → 0.11.0, 0.10.0 → 0.10.1, 0.9.x → 0.10.x and 0.8.x → 0.9.x upgrade paths |
+| `references/migration.md` | Symptom → cause, and the 0.17.0 → 0.17.1, 0.16.x → 0.17.0, 0.15.x → 0.16.0, 0.15.1 → 0.15.2, 0.15.0 → 0.15.1, 0.14.x → 0.15.0, 0.14.0 → 0.14.1, 0.13.x → 0.14.0, 0.13.2 → 0.13.3, 0.13.1 → 0.13.2, 0.13.0 → 0.13.1, 0.12.x → 0.13.0, 0.11.x → 0.12.0, 0.10.x → 0.11.0, 0.10.0 → 0.10.1, 0.9.x → 0.10.x and 0.8.x → 0.9.x upgrade paths |
 
 `SKILL.md` stays short on purpose: an entrypoint an agent always reads, and
 eight references it loads only when the task needs one.
@@ -182,12 +183,12 @@ python3 ci/check-snippets.py --docs-dir skill --default-mode compile-fragment --
 
 ## Version
 
-The skill tracks volga **0.17.0** on MSRV **1.90**. The frontmatter records
+The skill tracks volga **0.17.1** on MSRV **1.90**. The frontmatter records
 both, so an assistant can tell whether the skill matches the crate in front
 of it:
 
 ```yaml
 metadata:
-  volga-version: "0.17.0"
+  volga-version: "0.17.1"
   msrv: "1.90"
 ```

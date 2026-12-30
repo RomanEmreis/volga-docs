@@ -204,6 +204,25 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
+## What Is Inferred
+
+The schema of a request body or of query parameters comes from the type the extractor takes. Volga deserializes that type from placeholders and records what it asks for, so the document shows it the way serde reads it, with `rename` and `skip` applied:
+
+| Type | Described as |
+|---|---|
+| A struct | an object with its fields; an `Option` is nullable and not required |
+| A newtype, such as `struct UserId(u64)` | what it wraps |
+| An enum without data | a string with the names it takes |
+| An enum with data | `oneOf` its variants |
+| `Uuid`, `IpAddr`, `NonZeroU32` and other types that check their value | what they are read from, a string or an integer |
+| A type that contains itself, such as a tree | its shape, down to the level where it repeats |
+| A map | an object without properties |
+| `serde_json::Value` | any value |
+| An enum with `#[serde(tag = "..")]` or `#[serde(untagged)]`, a tuple | any value, [reported at startup](#enums-serde-reads-as-any-value) |
+| A struct with `#[serde(flatten)]` | an object without properties, [reported at startup](#describing-a-type-by-hand) |
+
+A JSON body also gets an example made of the placeholders. A body with a required field that checks its value, such as a `Uuid`, has none, since the server would refuse it.
+
 ## Describing a Type by Hand
 
 serde reads a struct with a `#[serde(flatten)]` field as a map, so that it can collect the keys the struct does not name — and a map does not say which keys it takes. None of such a struct's fields can be inferred, including the ones declared beside the flattened member: a `Json<T>` or `Form<T>` body is described as an object without properties (or as any value, when the struct sits inside it, as in a `Vec`), and a `Query<T>` describes no parameters at all.
@@ -245,6 +264,50 @@ async fn main() -> std::io::Result<()> {
 ```
 
 A parameter already described under the same name is replaced, and describing an input by hand takes it off [`undescribed_inputs()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiRouteConfig.html#method.undescribed_inputs) — the list the startup report is made from. Real maps, such as a `HashMap<String, T>` body, are not reported.
+
+### Enums serde Reads as Any Value
+
+serde reads an enum with `#[serde(tag = "..")]` or `#[serde(untagged)]` as any value first, and only then matches it against the variants, so they cannot be inferred. A field of such a type is described as any value, and so is a tuple; the fields beside it are described as usual. [`OpenApiSchema::one_of()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiSchema.html#method.one_of) and [`with_enum()`](https://docs.rs/volga/latest/volga/openapi/struct.OpenApiSchema.html#method.with_enum) spell the variants out:
+
+```rust compile
+use serde::Deserialize;
+use volga::{App, Json, openapi::OpenApiSchema};
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Payment {
+    Cash,
+    Card { number: String },
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new().with_open_api(|config| config.with_ui());
+    app.use_open_api();
+
+    let schema = OpenApiSchema::one_of([
+        OpenApiSchema::object()
+            .with_property("type", OpenApiSchema::string().with_enum(["cash"]))
+            .with_required(["type"]),
+        OpenApiSchema::object()
+            .with_property("type", OpenApiSchema::string().with_enum(["card"]))
+            .with_property("number", OpenApiSchema::string())
+            .with_required(["type", "number"]),
+    ]);
+
+    app.map_post("/payments", |payment: Json<Payment>| match payment.into_inner() {
+        Payment::Cash => "cash".to_string(),
+        Payment::Card { number } => number,
+    })
+    .open_api(|cfg| cfg.with_request_schema(schema));
+
+    app.run().await
+}
+```
+
+[`UndescribedInput::any_values()`](https://docs.rs/volga/latest/volga/openapi/struct.UndescribedInput.html#method.any_values) names the places described as any value, such as `Order.payment`.
+
+### Path Parameters
 
 Path parameters are always named by the route template, whatever the extractor describes, so their types are spelled there: `{id:integer}`.
 

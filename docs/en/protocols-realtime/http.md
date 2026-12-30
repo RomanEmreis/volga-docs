@@ -64,7 +64,7 @@ or with the `header_read_timeout_secs` key of the `[server]` section in a [confi
 header_read_timeout_secs = 10
 ```
 
-* The same timeout bounds what comes before the head: the [TLS handshake](/volga-docs/en/protocols-realtime/https.html), and the first bytes by which a server with both HTTP/1 and HTTP/2, or with [WebSockets](/volga-docs/en/protocols-realtime/ws.html), tells the protocol. Each of these steps has the whole timeout.
+* The same timeout bounds what comes before the head: the [TLS handshake](/volga-docs/en/protocols-realtime/https.html), and the first bytes by which a server with both HTTP/1 and HTTP/2, or with [WebSockets](/volga-docs/en/protocols-realtime/ws.html), tells the protocol. Each of these steps has the whole timeout. The port of the [HTTPS redirection](/volga-docs/en/protocols-realtime/https.html#https-redirection) is timed the same way.
 * The timer runs whenever the server waits for a request, so it also closes an HTTP/1 keep-alive connection left idle that long between requests. It does not run while a handler works or a body is read. A connection it closes is logged at `debug`, not `error`.
 * Past its preface an HTTP/2 connection is not timed: its requests are frames on a connection that is already set up. The method exists with the `http1` or the `tls` feature.
 * `Limit::Default` is 30 seconds, `Limit::Unlimited` means no timeout, and `Limit::Limited(Duration::ZERO)` panics.
