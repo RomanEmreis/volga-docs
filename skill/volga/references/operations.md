@@ -106,7 +106,8 @@ and headers do not arrive in time — a slow-loris client otherwise holds a
 permit of `with_max_connections` for as long as it likes. The same timeout
 bounds the TLS handshake and the bytes a server with HTTP/1 and HTTP/2 (or
 WebSockets) reads to tell the protocol, and closes an HTTP/1 keep-alive
-connection idle that long; it does not run while a handler works or a body
+connection idle that long. Since 0.17.1 it applies to the HTTPS redirection
+port as well, whose connections also count towards `with_max_connections`; it does not run while a handler works or a body
 is read, nor on HTTP/2 past its preface. `[server] header_read_timeout_secs`
 sets it from a config file (`0` = none). **30 seconds by default** since
 0.16.0 (`Limit::Default`); 0.15.x shipped it off, because hyper before
@@ -352,6 +353,18 @@ app.use_open_api();
 * `OpenApiUi::html(&specs, title, assets_url)` returns either page as a
   `String`.
 
+### What is inferred
+
+A body or query type is deserialized from placeholders, so the document
+shows it as serde reads it. A newtype is what it wraps; an enum without data
+is a string with its names, one with data `oneOf` its variants; a `Uuid`,
+`IpAddr` or `NonZeroU32` field is what it is read from, and a body where one
+is required has no example; a type that contains itself is described down to
+the level where it repeats; `serde_json::Value` is any value. All of these
+are 0.17.1: before, an enum, newtype or `char` field left the whole input
+without a schema, a `Uuid` field replaced the schema of its struct, and a
+type containing itself aborted the process at startup.
+
 ### Hand-written schemas (0.11.2+)
 
 A struct with a `#[serde(flatten)]` field is read by serde as a map, so
@@ -372,6 +385,33 @@ app.map_post("/search", || "ok")
 app.map_get("/search", || "ok")
     .open_api(|cfg| cfg.with_query_schema(schema)); // one parameter per property
 ```
+
+An enum with `#[serde(tag = "..")]` or `#[serde(untagged)]`, and a tuple,
+are read as any value and described as such, field by field; the fields
+beside them are inferred. Since 0.17.1 `one_of` and `with_enum` spell the
+variants out:
+
+```rust
+use volga::openapi::OpenApiSchema;
+
+// #[serde(tag = "type", rename_all = "snake_case")]
+// enum Payment { Cash, Card { number: String } }
+let payment = OpenApiSchema::one_of([
+    OpenApiSchema::object()
+        .with_property("type", OpenApiSchema::string().with_enum(["cash"]))
+        .with_required(["type"]),
+    OpenApiSchema::object()
+        .with_property("type", OpenApiSchema::string().with_enum(["card"]))
+        .with_property("number", OpenApiSchema::string())
+        .with_required(["type", "number"]),
+]);
+
+app.map_post("/payments", || "ok")
+    .open_api(|cfg| cfg.with_request_schema(payment));
+```
+
+`UndescribedInput::any_values()` names the places described as any value,
+such as `Order.payment`.
 
 `OpenApiSchema` is importable from `volga::openapi` since 0.11.2.
 `OpenApiRouteConfig::undescribed_inputs()` lists what is still undescribed.
@@ -440,8 +480,8 @@ routing — the things a unit test cannot see.
 ## Deployment notes
 
 * Behind a TLS-terminating proxy: `require_https(false)` on bearer auth, and
-  `with_trusted_proxies([..])` so rate limiting and `ClientIp` see the real
-  client.
+  `with_trusted_proxies([..])` so `by::ip()` rate limiting sees the real
+  client. The `ClientIp` extractor stays the peer, that is the proxy.
 * Multi-instance: the default rate-limit store is per-process. Implement the
   store trait against Redis, or accept per-instance limits.
 * `App::new()` listens on **every interface** on non-Windows platforms.

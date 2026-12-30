@@ -87,7 +87,7 @@ let premium = TokenBucket::new(100, 50.0)
 
 ### Eviction
 
-By default, inactive client state is cleaned up after 60 seconds. You can adjust this:
+The state of a client that stops sending requests is dropped after a while, so a limiter does not grow with every new client. By default that is 60 seconds for a token bucket and GCRA, and twice the window for the window algorithms. You can keep it for longer:
 
 ```rust
 use std::time::Duration;
@@ -95,6 +95,12 @@ use std::time::Duration;
 let bucket = TokenBucket::new(10, 5.0)
     .with_eviction(Duration::from_secs(300));
 ```
+
+A client whose state is gone starts with the whole limit, so the state is always kept until the limit would have recovered by itself: `capacity / refill_rate` seconds for a token bucket, `burst / rate_per_second` for GCRA, one window for a fixed window and two for a sliding one. A shorter period, the default included, is raised to that.
+
+::: warning
+A token bucket with a refill rate of `0.0` never recovers, so its client is given a new bucket after the eviction period. Set `with_eviction()` to how long the bucket has to last.
+:::
 
 ## Registering Policies
 
@@ -176,6 +182,32 @@ A request without the header or the query parameter that `by::header` or `by::qu
 
 You can also layer multiple rate limiters with different keys by stacking middleware.
 
+### Behind a Proxy
+
+Behind a reverse proxy every request comes from the proxy, so `by::ip()` puts all the clients under one limit. Name the proxies you trust with [`with_trusted_proxies()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_trusted_proxies), and `by::ip()` takes the address of the client from `Forwarded` or `X-Forwarded-For`:
+
+```rust compile
+use std::net::{IpAddr, Ipv4Addr};
+use volga::{App, rate_limiting::{TokenBucket, by}};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let mut app = App::new()
+        .with_token_bucket(TokenBucket::new(10, 5.0))
+        .with_trusted_proxies([IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))]);
+
+    app.use_token_bucket(by::ip());
+
+    app.run().await
+}
+```
+
+* The headers are read only when the request comes from one of these proxies.
+* The addresses are read from the last one to the first, over all the lines of the header, and the first that is not a trusted proxy is the client's. An address may carry a port, as in `192.0.2.1:80` or `[2001:db8::1]:80`.
+* An element with no address in it, such as `unknown`, ends the search, and the request counts as the proxy's own.
+
+Which of the two headers is read, and what the proxy has to do for that, is described in the documentation of the method. Check your proxy against it.
+
 ## Other Algorithms
 
 In addition to **Token Bucket**, Volga supports three other algorithms:
@@ -238,7 +270,7 @@ let limiter = TokenBucketRateLimiter::with_store(10, 5.0, MyRedisStore::new());
 ```
 
 :::tip
-Backends with built-in TTL support (like Redis) can skip the manual eviction step — the algorithm's eviction grace parameters are there for in-memory stores that do lazy cleanup.
+Backends with built-in TTL support (like Redis) can skip the manual eviction step — the algorithm's eviction grace parameters are there for in-memory stores that do lazy cleanup. Make the TTL no shorter than the grace period in the parameters: a key dropped earlier gives its client the whole limit back.
 :::
 
 ## Full Example

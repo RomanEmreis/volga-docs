@@ -3,7 +3,7 @@ name: volga
 description: Build, review and debug HTTP services in Rust with the volga web framework — routing, extractors, response macros, middleware, dependency injection, JWT/OAuth 2.1 auth, input validation, rate limiting, TLS, WebSockets, SSE, configuration, graceful shutdown and testing. Use whenever Rust code depends on `volga`, whenever the task is to write or change a volga handler, middleware or `App` setup, and when upgrading such code across volga versions.
 license: MIT
 metadata:
-  volga-version: "0.17.0"
+  volga-version: "0.17.1"
   msrv: "1.90"
   edition: "2024"
   docs: "https://romanemreis.github.io/volga-docs/"
@@ -62,7 +62,12 @@ missing, repeated or malformed `Host`, has the static file server answer
 `412` to a failed `If-Match` / `If-Unmodified-Since` and serve byte ranges,
 gave `file!` a ranged form, added request-scoped slots, serves static files
 under a group prefix with a parameter, and requires `http` 1.6, which
-refuses non-ASCII header values given as strings. The
+refuses non-ASCII header values given as strings; 0.17.1 answers a CORS
+preflight about a route without a policy `405` instead of running its
+handler, keeps the state of a rate-limited client until the limit has
+recovered, reads every line of the proxy headers for `by::ip()`, goes on
+accepting connections after an error to accept one, and describes enums,
+newtypes, `Uuid` fields and recursive types in the OpenAPI document. The
 response macros use a **semicolon** before custom headers. Most volga
 code a model has seen predates all of it. The
 [Non-negotiables](#non-negotiables) below are the places where writing
@@ -81,8 +86,9 @@ In an existing project, read `Cargo.toml` before touching anything:
 
 | What you find | What it means |
 |---|---|
-| `volga = "0.17"` or `"0.17.0"` | This skill applies as written — a caret requirement resolves to the newest 0.17.x |
-| `volga = "0.16"` or `"0.16.0"` | As written, except the 0.17.0 changes: an HTTP/1.1 request without `Host`, with two of them or with a malformed one reaches the app, and there is no `without_host_validation`; the static file server ignores `If-Match` / `If-Unmodified-Since`, matches nothing with `If-None-Match: *` and answers a `Range` with the whole file, `200`; compression removes `Content-Length` and `Accept-Ranges` from an `identity` response; there is no `RangeRequest` and no ranged `file!`; a group prefix with a parameter (`/{tenant}`) serves no static files and warns at startup; there is no `add_scoped_slot` / `Slot<T>`, so a middleware hands a value to the handler through a scoped `OnceLock` service; there is no `with_max_local_streams` / `TestServer::graceful_shutdown`; `with_protocols` can miss a subprotocol after its first; a header value given as a string takes non-ASCII while the lockfile has `http` 1.5. Upgrade — see 0.16.x → 0.17.0 in `references/migration.md` |
+| `volga = "0.17"` or `"0.17.1"` | This skill applies as written — a caret requirement resolves to the newest 0.17.x |
+| `volga = "=0.17.0"` pinned exactly | As written, except the 0.17.1 security fixes: with `use_cors`, a preflight about a route without a policy (`disable_cors`, or named policies only) runs the handler of the method it asks about; token bucket and GCRA limiters forget a client after an idle minute, and any limiter after a short `with_eviction`, so the client gets the whole limit back early; limiters never release the keys that do not come back; `by::ip()` reads the first line of `Forwarded` / `X-Forwarded-For` only and no address with a port in `X-Forwarded-For`; `Accept-Encoding: gzip;` panics in `use_compression`; an error to accept a connection stops the server from accepting; the HTTPS redirection port has no header timeout and does not count towards `with_max_connections`; two routes on one path for `QUERY` and `PURGE` replace each other. With `openapi`, a route whose body contains its own type aborts the process at startup, an enum, newtype or `char` field leaves the input without a schema, and there is no `one_of` / `with_enum`. Upgrade — see 0.17.0 → 0.17.1 in `references/migration.md` |
+| `volga = "0.16"` or `"0.16.0"` | As `=0.17.0`, and before the 0.17.0 changes: an HTTP/1.1 request without `Host`, with two of them or with a malformed one reaches the app, and there is no `without_host_validation`; the static file server ignores `If-Match` / `If-Unmodified-Since`, matches nothing with `If-None-Match: *` and answers a `Range` with the whole file, `200`; compression removes `Content-Length` and `Accept-Ranges` from an `identity` response; there is no `RangeRequest` and no ranged `file!`; a group prefix with a parameter (`/{tenant}`) serves no static files and warns at startup; there is no `add_scoped_slot` / `Slot<T>`, so a middleware hands a value to the handler through a scoped `OnceLock` service; there is no `with_max_local_streams` / `TestServer::graceful_shutdown`; `with_protocols` can miss a subprotocol after its first; a header value given as a string takes non-ASCII while the lockfile has `http` 1.5. Upgrade — see 0.16.x → 0.17.0 in `references/migration.md` |
 | `volga = "0.15"` or `"0.15.2"` | As `0.16`, and the 0.16.0 defaults: no header read timeout unless `with_header_read_timeout` is set; `TCP_NODELAY` off unless `with_no_delay` is called; the listener `run` binds queues 128 connections; a request's `CancellationToken` is its connection's and fires only when the connection fails, not on an HTTP/2 stream reset; the TLS server and `volga-oauth-client` panic with "no process-level CryptoProvider available" when both rustls providers are compiled in; there is no `without_no_delay` / `with_backlog`. Upgrade — see 0.15.x → 0.16.0 in `references/migration.md` |
 | `volga = "=0.15.1"` pinned exactly | As `0.15.2`, and the 0.15.2 security fix: `sse::Message` splits `data` at `\n` only and writes `event`, `id` and comments as they are, so a `\r` in `data`, or any line break in the others, starts another field of the event; there is no `with_ui_kind` / `OpenApiUi` / `with_ui_assets_url` / `with_slow_poll_warning`. Upgrade — see 0.15.1 → 0.15.2 in `references/migration.md` |
 | `volga = "=0.15.0"` pinned exactly | As `=0.15.1`, and the 0.15.1 security fixes: `File::save` / `Field::save` keep the folders of the client's file name, so `../` writes outside the folder; `file!` writes its file name into `Content-Disposition` unescaped, so a name from the request adds parameters; request decompression accepts large-window Brotli and zstd windows up to 128 MiB, and answers a malformed compressed body `500`; an empty HMAC secret is accepted; there is no `with_header_read_timeout` / `ContentDisposition::attachment` / `try_from_secret`. Upgrade — see 0.15.0 → 0.15.1 in `references/migration.md` |
@@ -855,4 +861,6 @@ value with `HeaderValue::from_bytes` when the client expects raw UTF-8.
 - [ ] No header value given as a string holds text from users or in other languages without encoding it
 - [ ] A value a middleware works out for the handler goes through `add_scoped_slot` / `Slot<T>`, not a hand-written `OnceLock` scoped service
 - [ ] Nothing sends a static file's `ETag` in `If-Match` — the tag is weak, so that is `412`
+- [ ] A limiter keyed by `by::ip()` behind a proxy has that proxy in `with_trusted_proxies`; without it all clients share one limit
+- [ ] A token bucket with a refill rate of `0.0` sets `with_eviction` to how long the bucket has to last
 - [ ] `cargo clippy --all-targets` and `cargo fmt --check` are clean

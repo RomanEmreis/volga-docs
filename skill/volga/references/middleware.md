@@ -284,6 +284,10 @@ app.use_cors();                        // required; panics if nothing was config
   an extractor's `400`, a `401`, a `413` — as error headers. A
   **preflight** is still answered `204` only for a route that exists;
   everything else falls through and picks the headers up on the way out.
+* A preflight about a route **without a policy** (`disable_cors()`, or no
+  `cors_with()` and no default policy) is routed as any other `OPTIONS`
+  request: to the `OPTIONS` route on that path, or `405`. Before 0.17.1 it
+  ran the handler of the method it asked about.
 * A group's policy does not reach the static files that group serves — the
   application's does.
 * `with_credentials()` cannot be combined with `with_any_origin()`,
@@ -323,6 +327,10 @@ Since 0.17.0 compression drops `Range` and `If-Range` from a request whose
 response it re-encodes, so the client gets the whole compressed body
 (`200`); an `identity` response keeps `Content-Length` and `Accept-Ranges`,
 which it used to remove, and a `206` passes through.
+
+An algorithm in `Accept-Encoding` whose q-value is not a number from 0 to 1
+is ignored (0.17.1), so `gzip;q=5` alone answers `406`. Before, a header
+such as `gzip;` panicked.
 
 ## Static files (feature `static-files`)
 
@@ -484,7 +492,7 @@ use std::time::Duration;
 let standard = TokenBucket::new(10, 5.0).with_name("standard");     // 10 burst, 5/s
 let premium  = TokenBucket::new(100, 50.0)
     .with_name("premium")
-    .with_eviction(Duration::from_secs(300));                       // default 60s
+    .with_eviction(Duration::from_secs(300));                       // default 60s, or more: see below
 
 let mut app = App::new()
     .with_token_bucket(standard)
@@ -502,7 +510,20 @@ Partition keys: `by::ip()`, `by::header("x-api-key")`, `by::query("tenant")`,
 `by::path("user_id")`, and `by::user(|claims| claims.sub.as_str())` when
 authentication is on. Behind a proxy, register the hops with
 `App::with_trusted_proxies([Ipv4Addr::new(10, 0, 0, 1)])` so `by::ip()` sees
-the real client rather than the proxy.
+the real client rather than the proxy. Since 0.17.1 it reads `Forwarded` /
+`X-Forwarded-For` over all their lines, from the last address to the first,
+with or without a port, and counts the request as the proxy's at an element
+it cannot read (`unknown`). Only `by::ip()` does this: the `ClientIp`
+extractor is always the peer. Check what the proxy sends against the docs of
+`with_trusted_proxies`.
+
+The state of an idle client is evicted, by default after 60 s (token bucket,
+GCRA) or two windows. Since 0.17.1 never before its limit has recovered:
+`capacity / refill_rate` seconds, `burst / rate_per_second` seconds, one
+fixed window or two sliding ones; a shorter `with_eviction` is raised to
+that. A bucket with a refill rate of `0.0` never recovers, so its client is
+given a new one after the eviction period: set `with_eviction` to how long
+the bucket has to last.
 
 A request over the limit is refused with `429` through the error handler, so
 `map_err` / `map_problem` shape it (0.15.0; a plain response before). A
@@ -520,7 +541,9 @@ registered, whatever the order inside the closure.
 The default store is an in-memory `DashMap`. For multi-instance
 deployments implement `TokenBucketStore` / `FixedWindowStore` /
 `SlidingWindowStore` / `GcraStore` and build the limiter with
-`TokenBucketRateLimiter::with_store(capacity, rate, store)`.
+`TokenBucketRateLimiter::with_store(capacity, rate, store)`. A TTL in such a
+store is no shorter than the grace period in the parameters, or a client
+gets its limit back early.
 
 ## Cache-Control
 
