@@ -22,7 +22,7 @@ available.
 | `ws` | WebSockets | yes |
 | `cookie-full` | `cookie` + `signed-cookie` + `private-cookie` | yes |
 | `validation-derive` | `#[derive(Validate)]` (the trait and `Valid<E>` need no feature) | yes |
-| `uuid` | `uuid::Uuid` as a path parameter (0.13.0; add the `uuid` crate for the type name) | yes |
+| `uuid` | `uuid::Uuid` as a path parameter (add the `uuid` crate for the type name) | yes |
 | `auth` | `basic-auth` + `jwt-auth` | yes |
 | `oauth-client` | issuer-based bearer validation | yes |
 | `jwt-derive` / `jwt-auth-full` / `auth-full` | `#[derive(Claims)]` | **no** |
@@ -57,8 +57,7 @@ tests, systemd).
 zone-scoped IPv6, and `SocketAddr` values. Names resolve when the server
 starts, without blocking the runtime; a name resolving to several addresses
 is tried in order. An address that cannot be understood is an `io::Error`
-from `run()` — never a silent fallback (that silent fallback was the 0.9.7
-security fix).
+from `run()` — never a silent fallback.
 
 ### Server limits
 
@@ -66,24 +65,28 @@ security fix).
 ```rust
 App::new()
     .with_body_limit(Limit::Limited(10 * 1024 * 1024))   // default 5 MB; over it -> 413
-    .without_body_limit()       // a group or route can still set its own (0.13.1)
+    .without_body_limit()       // a group or route can still set its own
     .with_max_connections(Limit::Limited(1_000))
     .with_max_header_count(Limit::Limited(64))
     .with_max_header_list_size(Limit::Limited(16 * 1024))   // Unlimited panics
-    .with_header_read_timeout(Limit::Limited(Duration::from_secs(10)))   // default 30 s (0.16.0)
+    .with_header_read_timeout(Limit::Limited(Duration::from_secs(10)))   // default 30 s
     .with_http2_limits(|l| l /* ... */)
-    .without_no_delay()         // TCP_NODELAY is on by default (0.16.0)
-    .with_backlog(4096)         // default 1024 (0.16.0)
-    .without_host_validation()  // the Host check is on by default (0.17.0)
+    .without_no_delay()         // TCP_NODELAY is on by default
+    .with_backlog(4096)         // default 1024
+    .without_host_validation()  // the Host check is on by default
     .without_greeter()          // no startup banner
 ```
 
-`set_http2_limits(Http2Limits)` installs limits built elsewhere (0.14.1).
+An open WebSocket over HTTP/1.1 counts towards `with_max_connections` until it
+closes: leave room for the ones open at once. Over HTTP/2 the WebSockets of
+one connection count as one.
+
+`set_http2_limits(Http2Limits)` installs limits built elsewhere.
 It replaces them whole; `with_http2_limits` hands the closure the limits
 already set.
 
 `with_http2_limits(|l| l.with_max_local_streams(Limit::Limited(16)))`
-(0.17.0, experimental, off by default) runs up to 16 streams of an HTTP/2
+(experimental, off by default) runs up to 16 streams of an HTTP/2
 connection in the connection's own task instead of a task each — about
 half the server CPU per HTTP/2 request in benchmarks; the rest are spawned.
 `Limit::Unlimited` confines a connection to one core and collapses
@@ -91,7 +94,7 @@ throughput with a few busy connections (a proxy). A handler that blocks
 holds up its connection's other streams: keep it in `blocking`. HTTP/1 is
 not affected.
 
-The `Host` check (0.17.0, feature `http1`) answers `400` before any
+The `Host` check (feature `http1`) answers `400` before any
 middleware to an HTTP/1.1 request without `Host` (`Missing Host header.`),
 with two (`Multiple Host headers.`), or with an empty one or one holding a
 userinfo, a path, whitespace or non-ASCII (`Invalid Host header.`). Bytes
@@ -101,43 +104,36 @@ alone, HTTP/2 is not affected. `without_host_validation()` or
 does not read `Host` itself.
 
 `with_header_read_timeout(Limit::Limited(Duration::from_secs(10)))`
-(0.15.1, features `http1` or `tls`) closes a connection whose request line
+(features `http1` or `tls`) closes a connection whose request line
 and headers do not arrive in time — a slow-loris client otherwise holds a
 permit of `with_max_connections` for as long as it likes. The same timeout
 bounds the TLS handshake and the bytes a server with HTTP/1 and HTTP/2 (or
 WebSockets) reads to tell the protocol, and closes an HTTP/1 keep-alive
-connection idle that long. Since 0.17.1 it applies to the HTTPS redirection
-port as well, whose connections also count towards `with_max_connections`; it does not run while a handler works or a body
-is read, nor on HTTP/2 past its preface. `[server] header_read_timeout_secs`
-sets it from a config file (`0` = none). **30 seconds by default** since
-0.16.0 (`Limit::Default`); 0.15.x shipped it off, because hyper before
-1.13.1 registered a new timer per request head on the runtime's locked
-timer wheel and halved a plain-text HTTP/1 benchmark at ~1M RPS. With hyper
-1.13.1 it costs ~2.8% of that benchmark, ~280 ns per request. A proxy or
+connection idle that long. It applies to the HTTPS redirection port as well,
+whose connections also count towards `with_max_connections`; it does not run
+while a handler works or a body is read, nor on HTTP/2 past its preface.
+`[server] header_read_timeout_secs` sets it from a config file (`0` = none).
+**30 seconds by default** (`Limit::Default`); it costs ~280 ns per request,
+~2.8% of a plain-text HTTP/1 benchmark at ~1M RPS. A proxy or
 pool that keeps idle connections longer than 30 s races the server's close:
 keep its idle timeout lower (nginx `upstream` `keepalive_timeout` is 60 s by
 default) or raise the server's. `Limit::Unlimited` turns it off, behind a
 proxy that bounds slow clients itself. `Limit::Limited(Duration::ZERO)`
 panics.
 
-`TCP_NODELAY` is on by default (0.16.0): a small write that follows another
-(an SSE event, a streamed chunk, a WebSocket frame) no longer waits up to
-~40 ms for the peer's delayed ACK. `without_no_delay()` turns it off;
+`TCP_NODELAY` is on by default: a small write that follows another (an SSE
+event, a streamed chunk, a WebSocket frame) does not wait up to ~40 ms for
+the peer's delayed ACK. `without_no_delay()` turns it off;
 `with_no_delay()` turns it back on. `run()` sets it on the listener where
 accepted sockets inherit it (Linux, Android, Apple), else on each
 connection.
 
-`with_backlog(n)` (0.16.0) sets the queue of connections waiting to be
+`with_backlog(n)` sets the queue of connections waiting to be
 accepted on the listener `run()` binds — 1024 by default, capped by the
 kernel (`net.core.somaxconn`, `kern.ipc.somaxconn`, 128 on macOS). A full
 queue drops new connections and their clients retry after a second or more.
 A listener passed to `run_with_listener` / `run_with_std_listener` keeps
 the backlog it was created with. Neither has a config file key.
-
-`without_implicit_head()` is **removed** in 0.10.0. A `GET` route answers
-`HEAD` itself rather than through a second bare route, so there is nothing
-left to switch off, and `HEAD` is required of a general-purpose server
-(RFC 9110 §9.1). Map a `HEAD` route that says so if some path must fail.
 
 ## Graceful shutdown
 
@@ -173,7 +169,7 @@ the response is dropped. `run()` returns once every connection is gone (the
 HTTPS redirect listener's included), then releases the app's services. A TLS
 handshake still in progress is dropped, not waited for.
 
-Set the timeout (0.11.0+) in code or in the config file; `Duration::ZERO`
+Set the timeout in code or in the config file; `Duration::ZERO`
 closes open connections immediately:
 
 ```rust
@@ -187,7 +183,7 @@ let app = App::new().with_shutdown_timeout(Duration::from_secs(30));
 shutdown_timeout_secs = 30
 ```
 
-`ShutdownHandle` is also an **extractor** (0.11.0+): a handler or middleware
+`ShutdownHandle` is also an **extractor**: a handler or middleware
 taking one gets the running server's handle, whether or not the app was
 built with `with_shutdown`. No DI registration is needed for an admin
 endpoint:
@@ -223,7 +219,7 @@ app.map_get("/long-task", |token: CancellationToken| async move {
 });
 ```
 
-Each request has a token of its own (0.16.0), a child of its connection's.
+Each request has a token of its own, a child of its connection's.
 It is cancelled when the client gives up before the request is answered —
 closes the connection or, over HTTP/2, resets the stream, which drops the
 handler — and when the connection fails or a graceful shutdown's timeout
@@ -231,8 +227,7 @@ closes it; not when a shutdown merely starts. Once the request is answered,
 the token stays with the connection. A streamed body is not watched: when
 its client goes, the body is dropped and its producer sees that (a closed
 channel), not the token. A middleware and the handler of one request share
-the token; a request that never takes it makes none. Before 0.16.0 it was
-the connection's token and missed an HTTP/2 stream reset. This is Tokio's
+the token; a request that never takes it makes none. This is Tokio's
 `CancellationToken`, so `is_cancelled()` polling works too. The token
 matters most for work that outlives the handler: a spawned task, or a
 `blocking` body, which is never cancelled for you:
@@ -247,9 +242,10 @@ app.map_get("/crunch", blocking(|token: CancellationToken| {
     }
     "done"
 }));
-``` Requests that
-finish in a few hundred milliseconds are unaffected — the win is on long
-work the client walked away from.
+```
+
+Requests that finish in a few hundred milliseconds are unaffected — the win
+is on long work the client walked away from.
 
 ## Tracing (feature `tracing`)
 
@@ -271,11 +267,9 @@ let mut app = App::new()
 
 `with_header()` is what puts the span id on the response;
 `without_header()` removes it. `with_tracing(|t| ...)` is the closure form.
-`App::with_default_tracing()` was removed — use
-`.set_tracing(TracingConfig::default())`.
 
 A request that blocks its worker — a blocking call outside `blocking`,
-heavy CPU — is named by the slow poll warning (0.15.2+):
+heavy CPU — is named by the slow poll warning:
 
 ```rust
 use std::time::Duration;
@@ -326,16 +320,16 @@ app.map_post("/upload", || "ok")
   `produces_json::<T>(status)` or `with_response_schema`.
 * A route bound to no document is described in the first spec. Group config
   merges with route config.
-* `Result<T, E>` describes `T` and `E` (0.12.0); an error type describes
+* `Result<T, E>` describes `T` and `E`; an error type describes
   itself via `IntoError::describe_openapi`.
 
-The UI is Swagger UI or, since 0.15.2, the Scalar API Reference:
+The UI is Swagger UI or the Scalar API Reference:
 
 ```rust
 use volga::openapi::OpenApiUi;
 
 let mut app = App::new().with_open_api(|api| api
-    .with_ui()                               // still what turns the UI on
+    .with_ui()                               // turns the UI on
     .with_ui_kind(OpenApiUi::Scalar)         // default: OpenApiUi::Swagger
     .with_ui_assets_url("/assets/scalar"));  // default: jsDelivr
 app.use_open_api();
@@ -360,12 +354,9 @@ shows it as serde reads it. A newtype is what it wraps; an enum without data
 is a string with its names, one with data `oneOf` its variants; a `Uuid`,
 `IpAddr` or `NonZeroU32` field is what it is read from, and a body where one
 is required has no example; a type that contains itself is described down to
-the level where it repeats; `serde_json::Value` is any value. All of these
-are 0.17.1: before, an enum, newtype or `char` field left the whole input
-without a schema, a `Uuid` field replaced the schema of its struct, and a
-type containing itself aborted the process at startup.
+the level where it repeats; `serde_json::Value` is any value.
 
-### Hand-written schemas (0.11.2+)
+### Hand-written schemas
 
 A struct with a `#[serde(flatten)]` field is read by serde as a map, so
 **none** of its fields are inferred: a body is published as an empty object
@@ -388,8 +379,7 @@ app.map_get("/search", || "ok")
 
 An enum with `#[serde(tag = "..")]` or `#[serde(untagged)]`, and a tuple,
 are read as any value and described as such, field by field; the fields
-beside them are inferred. Since 0.17.1 `one_of` and `with_enum` spell the
-variants out:
+beside them are inferred. `one_of` and `with_enum` spell the variants out:
 
 ```rust
 use volga::openapi::OpenApiSchema;
@@ -413,10 +403,9 @@ app.map_post("/payments", || "ok")
 `UndescribedInput::any_values()` names the places described as any value,
 such as `Order.payment`.
 
-`OpenApiSchema` is importable from `volga::openapi` since 0.11.2.
 `OpenApiRouteConfig::undescribed_inputs()` lists what is still undescribed.
 
-### One path per position (0.11.2+)
+### One path per position
 
 `GET /users/{id}` beside `POST /users/{name}` are described under **one**
 templated path per document — the spelling most routes there use,
@@ -432,7 +421,7 @@ otherwise. Debug builds only.
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.17", features = ["test"] }
+volga = { version = "0.18", features = ["test"] }
 ```
 
 ```rust
@@ -459,8 +448,8 @@ async fn health_check() {
 ```
 
 Each `TestServer` binds a free port and shares no global state, so tests run
-in parallel. Since 0.10.1 the builder returns only once that port is bound,
-so a test's first request is no longer occasionally refused. `TestServer::spawn(setup)` is the one-liner form;
+in parallel. The builder returns once that port is bound.
+`TestServer::spawn(setup)` is the one-liner form;
 `.configure(..)` reaches the `App` builder (for TLS, auth, CORS),
 `.with_https()` turns on TLS, `server.client()` is a preconfigured
 `reqwest::Client`, `server.ws("/ws")` opens a `TestWebSocket`, and
@@ -468,8 +457,8 @@ so a test's first request is no longer occasionally refused. `TestServer::spawn(
 
 `server.shutdown()` stops the server at once: it drops the `run` future,
 which closes the listener and leaves open connections to their clients.
-To test the shutdown itself, `server.graceful_shutdown().await` (0.17.0,
-`io::Result<()>`) runs the app's graceful shutdown and returns once `run`
+To test the shutdown itself, `server.graceful_shutdown().await`
+(`io::Result<()>`) runs the app's graceful shutdown and returns once `run`
 has returned: requests in flight finish, idle connections close, busy ones
 are closed at the shutdown timeout. It has no timeout of its own, so set a
 short `with_shutdown_timeout` in `configure` when a test leaves work running.
@@ -483,7 +472,8 @@ routing — the things a unit test cannot see.
   `with_trusted_proxies([..])` so `by::ip()` rate limiting sees the real
   client. The `ClientIp` extractor stays the peer, that is the proxy.
 * Multi-instance: the default rate-limit store is per-process. Implement the
-  store trait against Redis, or accept per-instance limits.
+  store trait against Redis and set one `with_rate_limit_secret` in all the
+  instances, or accept per-instance limits.
 * `App::new()` listens on **every interface** on non-Windows platforms.
   Bind explicitly for anything internal.
 * Enable exactly the features you use — each one pulls dependencies and

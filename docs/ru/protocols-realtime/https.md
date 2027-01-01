@@ -6,7 +6,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["tls"] }
+volga = { version = "0.18", features = ["tls"] }
 ```
 
 Клиент, который так и не завершает TLS-рукопожатие, держит соединение открытым. Рукопожатие ограничивает и [таймаут чтения заголовков](/volga-docs/ru/protocols-realtime/http.html#таимаут-чтения-заголовков); по умолчанию это 30 секунд.
@@ -22,7 +22,7 @@ TLS работает на криптопровайдере aws-lc-rs из `rustl
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["tls", "dev-cert"] }
+volga = { version = "0.18", features = ["tls", "dev-cert"] }
 ```
 
 Затем, в файле `main.rs` вы можете включить сертификаты разработки с помощью метода [`with_dev_cert()`](https://docs.rs/volga/latest/volga/tls/struct.TlsConfig.html#method.with_dev_cert).

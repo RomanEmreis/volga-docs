@@ -8,7 +8,7 @@ Volga's [`TestServer`](/volga-docs/en/reliability-observability/testing.html) is
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.17", features = ["test"] }
+volga = { version = "0.18", features = ["test"] }
 serde_json = "1"
 ```
 

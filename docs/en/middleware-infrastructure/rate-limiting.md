@@ -11,14 +11,14 @@ Rate limiting is an optional feature. Enable it in `Cargo.toml`:
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["rate-limiting"] }
+volga = { version = "0.18", features = ["rate-limiting"] }
 ```
 
 Or enable all features at once:
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["full"] }
+volga = { version = "0.18", features = ["full"] }
 ```
 
 ## Core Concepts
@@ -184,17 +184,17 @@ You can also layer multiple rate limiters with different keys by stacking middle
 
 ### Behind a Proxy
 
-Behind a reverse proxy every request comes from the proxy, so `by::ip()` puts all the clients under one limit. Name the proxies you trust with [`with_trusted_proxies()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_trusted_proxies), and `by::ip()` takes the address of the client from `Forwarded` or `X-Forwarded-For`:
+Behind a reverse proxy every request comes from the proxy, so `by::ip()` puts all the clients under one limit. Name the proxies you trust with [`with_trusted_proxies()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_trusted_proxies), and `by::ip()` takes the address of the client from the `X-Forwarded-For` header they write:
 
 ```rust compile
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
 use volga::{App, rate_limiting::{TokenBucket, by}};
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let mut app = App::new()
         .with_token_bucket(TokenBucket::new(10, 5.0))
-        .with_trusted_proxies([IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))]);
+        .with_trusted_proxies([Ipv4Addr::new(10, 0, 0, 1)]);
 
     app.use_token_bucket(by::ip());
 
@@ -202,11 +202,25 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-* The headers are read only when the request comes from one of these proxies.
-* The addresses are read from the last one to the first, over all the lines of the header, and the first that is not a trusted proxy is the client's. An address may carry a port, as in `192.0.2.1:80` or `[2001:db8::1]:80`.
+For a proxy that writes `Forwarded` (RFC 7239) instead, use [`TrustedProxy::forwarded()`](https://docs.rs/volga/latest/volga/rate_limiting/struct.TrustedProxy.html#method.forwarded):
+
+```rust compile-fragment
+use volga::rate_limiting::TrustedProxy;
+
+let app = App::new()
+    .with_trusted_proxies([
+        TrustedProxy::x_forwarded_for([10, 0, 0, 1]),
+        TrustedProxy::forwarded([10, 0, 0, 2]),
+    ]);
+```
+
+* The header is read only when the request comes from one of these proxies.
+* The addresses are read from the last one to the first, over all the lines of the header, and the first that is not a trusted proxy is the client's. After the address of another trusted proxy, the next one is read from the header which that proxy writes. An address may carry a port, as in `192.0.2.1:80` or `[2001:db8::1]:80`.
 * An element with no address in it, such as `unknown`, ends the search, and the request counts as the proxy's own.
 
-Which of the two headers is read, and what the proxy has to do for that, is described in the documentation of the method. Check your proxy against it.
+::: warning Name the header the proxy writes
+A proxy usually passes the other headers on as they are, so a client can put any address in them and get around the limit. Check the configuration of the proxy: nginx, for one, adds the address of the client to `X-Forwarded-For` only with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+:::
 
 ## Other Algorithms
 
@@ -261,16 +275,50 @@ impl TokenBucketStore for MyRedisStore {
 }
 ```
 
-Then create the rate limiter with your custom store:
+The policies of `App` keep their state in memory, so a limiter with a store of your own is applied by a middleware. It takes the key of the request from a [partition key helper](#partition-key-helpers):
 
 ```rust
-use volga::rate_limiting::TokenBucketRateLimiter;
+use std::sync::Arc;
+use volga::{App, status};
+use volga::rate_limiting::{RateLimitKey, RateLimiter, TokenBucketRateLimiter, by};
 
-let limiter = TokenBucketRateLimiter::with_store(10, 5.0, MyRedisStore::new());
+let limiter = Arc::new(TokenBucketRateLimiter::with_store(10, 5.0, MyRedisStore::new()));
+
+let mut app = App::new();
+
+app.wrap(move |ctx, next| {
+    let limiter = limiter.clone();
+    async move {
+        let key = by::ip().extract(ctx.request())?;
+        if limiter.check(key) {
+            next(ctx).await
+        } else {
+            status!(429, "Rate limit exceeded")
+        }
+    }
+});
 ```
 
 :::tip
 Backends with built-in TTL support (like Redis) can skip the manual eviction step — the algorithm's eviction grace parameters are there for in-memory stores that do lazy cleanup. Make the TTL no shorter than the grace period in the parameters: a key dropped earlier gives its client the whole limit back.
+:::
+
+### A Common Secret
+
+The partition key helpers hash the value they read with a secret. By default the secret is random in each process, so one client has a different key in each of them. If processes share a store, set a common secret with [`with_rate_limit_secret()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_rate_limit_secret), or each process counts its requests on its own:
+
+```rust compile-fragment
+let secret = std::env::var("RATE_LIMIT_SECRET")
+    .expect("RATE_LIMIT_SECRET must be set");
+
+let app = App::new()
+    .with_rate_limit_secret(secret);
+```
+
+The secret is at least 16 bytes long; a shorter one stops the application at startup.
+
+::: warning
+Generate the secret randomly and keep it out of the source code. A client that knows it can find an address or a name with the same key as another client and use up the limit of that client.
 :::
 
 ## Full Example

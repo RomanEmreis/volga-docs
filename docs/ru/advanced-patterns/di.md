@@ -6,7 +6,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["di"] }
+volga = { version = "0.18", features = ["di"] }
 ```
 
 ## Жизненные циклы кратко

@@ -15,18 +15,17 @@ app.map_msg("/ws", |msg: String| async move {
     format!("Received: {msg}")
 });
 
-// synchronous, when there is nothing to await (0.11.0+)
+// synchronous, when there is nothing to await
 app.map_msg("/ws-sync", |msg: String| format!("echo: {msg}"));
 
-// arguments after the message read the upgrade request, path included (0.14.0+)
+// arguments after the message read the upgrade request, path included
 app.map_msg("/ws/{room}", |msg: String, room: String| format!("[{room}] {msg}"));
 ```
 
 `Json<T>` works as the message and as the reply. It is parsed from a text
 or a binary frame and **sent as a text frame** — the `map_msg` reply,
 `WebSocket::send` and `WsSink::send` alike — so a browser reads a string
-from `event.data` and `JSON.parse`s it (0.11.0; it went out as a binary
-frame, a `Blob` in the browser, before):
+from `event.data` and `JSON.parse`s it:
 
 ```rust
 use volga::Json;
@@ -42,10 +41,10 @@ app.map_msg("/ws-json", |msg: Json<In>| Json(Out { echo: msg.text.clone() }));
 ```
 
 Any `TryFrom<Message>` type is a message and any `TryInto<Message>` type a
-reply. Since 0.12.0 the conversion error may be any type that converts into
-`Error` (`serde_json::Error`, `(StatusCode, E)`, an `IntoError` type), not
-only `Error` — for `map_msg`, `on_msg`, `WebSocket::recv`/`send`,
-`WsStream::recv` and `WsSink::send`. A `Message` itself is a valid reply:
+reply. The conversion error may be any type that converts into `Error`
+(`serde_json::Error`, `(StatusCode, E)`, an `IntoError` type) — for `map_msg`,
+`on_msg`, `WebSocket::recv`/`send`, `WsStream::recv` and `WsSink::send`. A
+`Message` itself is a valid reply:
 
 ```rust
 use serde::Deserialize;
@@ -88,7 +87,6 @@ app.map_ws("/ws", |mut ws: WebSocket| async move {
 
 Split it when send and receive need to run independently:
 
-<!-- snippet: skip -->
 ```rust
 use volga::ws::{WebSocket, WsEvent};
 
@@ -105,6 +103,7 @@ app.map_ws("/ws", |ws: WebSocket| async move {
             match event {
                 WsEvent::Data(msg) => println!("received: {msg}"),
                 WsEvent::Close(frame) => println!("closed: {frame:?}"),
+                _ => (),
             }
         }
     });
@@ -130,9 +129,7 @@ async fn handle_socket(mut ws: WebSocket) {
 ```
 
 `with_protocols` lists the server's subprotocols in its order of
-preference; the first one the client offers is selected. Before 0.17.0 a
-protocol after the first was compared with only part of the client's
-values and could be missed.
+preference; the first one the client offers is selected.
 
 `with_accept_unmasked_frames()` and `without_accept_unmasked_frames()` take
 no arguments.
@@ -200,14 +197,12 @@ Message::new().event("update").id("42").retry(Duration::from_secs(5));
 Message::new().comment("keep-alive");
 ```
 
-Each value stays inside its field (0.15.2+): `data`, `append` and
+Each value stays inside its field: `data`, `append` and
 `comment` put each line of the value, split at `\n`, `\r` or `\r\n`, on a
 line of its own (the client joins `data` lines back with `\n`), and
 `event` / `id` take the value up to its first line break. Text from a
 request goes in as it is: no escaping, and never a hand-written `data:`
-line. Before 0.15.2 only `data` was split, and only at `\n`, so a `\r` in
-`data` or a line break in `event`, `id` or a comment added fields to the
-event.
+line.
 
 When the browser tab closes, the stream is dropped with the response body,
 so work inside it stops; a task feeding it through a channel sees the
@@ -218,7 +213,7 @@ with the connection, so an HTTP/2 stream reset does not cancel it — see
 
 An endless stream holds its connection open through a graceful shutdown
 until the shutdown timeout closes it. End it as the shutdown starts with the
-`ShutdownHandle` extractor (0.11.0+):
+`ShutdownHandle` extractor:
 
 ```rust
 use std::time::Duration;

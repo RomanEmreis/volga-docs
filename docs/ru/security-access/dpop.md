@@ -6,7 +6,7 @@ Bearer-токен — это пароль: им может воспользов�
 
 ```toml
 [dependencies]
-volga-oauth-client = { version = "0.17", features = ["dpop"] }
+volga-oauth-client = { version = "0.18", features = ["dpop"] }
 ```
 
 ::: info

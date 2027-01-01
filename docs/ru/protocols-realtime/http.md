@@ -5,12 +5,12 @@
 Если добавить Волгу вот так, по умолчанию используется HTTP/1:
 ```toml
 [dependencies]
-volga = { version = "0.17" }
+volga = { version = "0.18" }
 ```
 Чтобы включить HTTP/2, добавьте фичу `http2` или используйте `full`:
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["full"] }
+volga = { version = "0.18", features = ["full"] }
 ```
 При использовании `full` HTTP/2 применяется, если это возможно, иначе автоматически используется HTTP/1.
 

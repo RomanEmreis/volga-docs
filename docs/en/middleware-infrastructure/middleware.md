@@ -8,7 +8,7 @@ If you're not using the `full` feature set, enable the `middleware` feature in y
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["middleware"] }
+volga = { version = "0.18", features = ["middleware"] }
 ```
 
 ## Choosing a Method

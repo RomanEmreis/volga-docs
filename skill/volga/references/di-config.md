@@ -46,7 +46,7 @@ Hold a `std::sync::Mutex` across an `.await` and the future stops being
 awaiting (as above, by cloning out of the map) or use
 `tokio::sync::Mutex`.
 
-### Changing a dependency: `Dc<T>` is `&T` (0.14.0)
+### Changing a dependency: `Dc<T>` is `&T`
 
 `Dc<T>` is a handle on a shared instance — a singleton is shared by every
 request, a scoped service by everything resolving it in one request — and
@@ -70,11 +70,10 @@ app.map_post("/hit", |stats: Dc<Stats>| async move {
 });
 ```
 
-Before 0.14.0 `Dc<T>` had `DerefMut` through `Arc::make_mut`, so a write
-(`stats.count += 1`) cloned the instance and changed a copy no other
-request saw. It is E0594 / E0596 now. `Dc::cloned()` gives a private copy
-where that is what the handler means; a clone of the `Dc<T>` itself is
-another handle on the same instance, for any `T`.
+A write through the handle (`stats.count += 1`) is E0594 / E0596.
+`Dc::cloned()` gives a private copy where that is what the handler means; a
+clone of the `Dc<T>` itself is another handle on the same instance, for any
+`T`.
 
 ### Scoped and transient
 
@@ -93,9 +92,7 @@ Factory rules:
 * no arguments returns `T`; with arguments returns
   `Result<T, volga::di::error::Error>`. A plain `T` from a factory with
   arguments fails with `` `{closure}` is not a factory the DI container can
-  call ``, whose notes give these rules (0.16.0; before, `GenericFactory<_>
-  is not satisfied` with nothing about the return type): wrap the value in
-  `Ok(..)`;
+  call ``: wrap the value in `Ok(..)`;
 * up to five arguments, each anything the container resolves, normally
   `Dc<T>`;
 * a `Container` argument declares nothing, so such a factory is left out of
@@ -125,14 +122,14 @@ app.add_scoped::<Repo>();
 
 Transient works identically; the only difference is that a new instance is
 built for **every** injection, not once per request. A transient resolved
-through `Container::resolve` is moved out rather than cloned since 0.10.1, so
-a `Clone` or `Drop` with side effects runs one time less per resolution.
+through `Container::resolve` is moved out, not cloned.
 
-### Slots: a value from middleware to the handler (0.17.0)
+### Slots: a value from middleware to the handler
 
 `add_scoped_slot::<T>()` registers a value per request that the container
 never builds: a middleware fills it once through the `Slot<T>` extractor,
-and handlers read it as `Dc<T>`. It replaces a scoped `OnceLock` service.
+and handlers read it as `Dc<T>`. Use it instead of a scoped `OnceLock`
+service.
 
 ```rust
 use volga::{di::{Dc, Slot}, headers::HttpHeaders, middleware::Next, ok};
@@ -157,12 +154,11 @@ app.map_get("/me", |s: Dc<Session>| async move { ok!("{}", s.user) });
 * `volga-di` itself: `ContainerBuilder::register_scoped_slot`,
   `Container::fill`, `Dependencies::fills`.
 
-### The graph is validated at startup (0.10.1)
+### The graph is validated at startup
 
 `App::run()` checks the container before it binds anything and returns an
 `Err` naming every cycle and every missing registration at once — nothing is
-spawned, no port is taken, no greeter is printed. Before 0.10.1 a service
-nobody registered failed the first request that resolved it, with a `500`.
+spawned, no port is taken, no greeter is printed.
 
 What is checked is what a registration **declares**. A factory declares its
 arguments. A hand-written `Inject` declares nothing unless it says so:
@@ -185,11 +181,9 @@ impl Inject for Repo {
 ```
 
 A type that declares nothing is checked when it is constructed instead: a
-cycle reached while resolving panics naming the path, `A -> B -> A`, where it
-used to deadlock the worker thread (scoped) or overflow the stack and abort
-the process (transient).
+cycle reached while resolving panics naming the path, `A -> B -> A`.
 
-**Handlers and middleware are checked too (0.14.0).** `App::run()` returns
+**Handlers and middleware are checked too.** `App::run()` returns
 `Err` when a handler, `map_ws` / `map_msg`, `map_err`, `map_fallback` (app
 or group), or `with` / `filter` / `map_ok` / `map_err` / `tap_req` (app,
 group, route) takes `Dc<T>` of a `T` nobody registered — or signed /
@@ -205,12 +199,11 @@ dependency injection: `app::Db` is not registered, and is resolved by `GET /user
   `Result<Dc<T>, Error>` does not.
 * Not checked: `wrap`, `attach`, `HttpContext::resolve`, the `Container`
   — a missing service there still fails the request.
-* An extractor of your own (`FromRequestHead`, 0.15.0) declares what it
-  resolves through `fn dependencies(deps: &mut Dependencies)` (default:
-  nothing) — `deps.add::<T>()` for each `Dc<T>` it reads through
-  `head.extract()`. `FromContainer`, `FromRequestParts` and implementing
-  `FromRequestRef` are gone (see `references/routing.md`). Outside an
-  `App`, `ContainerBuilder::require(consumer, |deps| ..)` declares a
+* An extractor of your own (`FromRequestHead`, see `references/routing.md`)
+  declares what it resolves through
+  `fn dependencies(deps: &mut Dependencies)` (default: nothing) —
+  `deps.add::<T>()` for each `Dc<T>` it reads through `head.extract()`.
+* Outside an `App`, `ContainerBuilder::require(consumer, |deps| ..)` declares a
   consumer, and `validate()` reports `Issue::Unregistered`.
 
 `ContainerBuilder::validate()` runs the same check on a container built
@@ -301,15 +294,21 @@ These are applied automatically and need no `bind_section`:
 
 | Section | Feature | Fields |
 |---|---|---|
-| `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none; without the key 30 s since 0.16.0), `host_validation` (0.17.0+, `false` turns the `Host` check off; on without the key) |
-| `[tls]` | `tls` | certificate and key paths, redirection, HSTS |
-| `[tracing]` | `tracing` | `include_header`, `span_header_name`, `slow_poll_warning_ms` (0.15.2+, `0` = none) |
-| `[openapi]` | `openapi` | `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind` (0.15.2+, `"swagger"` / `"scalar"`), `ui_assets_url` (0.15.2+) |
+| `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs`, `header_read_timeout_secs` (`0` = none; 30 s without the key), `host_validation` (`false` turns the `Host` check off; on without the key) |
+| `[tls]` | `tls` | `cert`, `key`, `client_auth` (`{ type = "Required", path = ".." }`, or `"Optional"` / `"None"`), `https_redirection_config` (`enabled`, `http_port`), `hsts_config` (`max_age`, `include_sub_domains`, `preload`, `exclude_hosts`) |
+| `[tracing]` | `tracing` | `include_header`, `span_header_name`, `slow_poll_warning_ms` (`0` = none) |
+| `[openapi]` | `openapi` | `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind` (`"swagger"` / `"scalar"`), `ui_assets_url` |
 | `[cors]` | `middleware` | CORS policy |
-| `[oauth.client]` / `[oauth.server]` / `[oauth.resource]` | `oauth*` | issuer (and `jwks_uri`, 0.13.2+), metadata documents |
+| `[oauth.client]` / `[oauth.server]` / `[oauth.resource]` | `oauth*` | issuer (and `jwks_uri`), metadata documents |
 
 Built-in sections are **startup-only** — hot reload does not touch them.
 `[server] host` accepts host names, resolved at startup like `App::bind`.
+
+The sections win over the settings made in code before `with_config`.
+`[server]` and `[tls]` override only the keys they contain;
+`https_redirection_config` and `hsts_config` are replaced whole. An unknown
+key in `[tls]` fails startup. `[tracing]`, `[openapi]` and `[cors]` replace
+their configuration as a whole.
 
 For the OAuth sections the file **overrides** the builder calls, unknown
 keys fail startup, and activation still requires the explicit

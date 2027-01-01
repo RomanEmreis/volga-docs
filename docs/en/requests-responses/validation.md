@@ -16,7 +16,7 @@ The `Validate` trait and the `Valid<E>` extractor are always available. The deri
 `validation-derive` feature, which is part of `full`:
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["validation-derive"] }
+volga = { version = "0.18", features = ["validation-derive"] }
 ```
 
 ```rust compile
@@ -145,7 +145,7 @@ the trait stays the seam, so a derived impl and a hand-written one are indisting
 characters (Unicode scalar values), which is what OpenAPI's `minLength` / `maxLength` count; collections are measured
 in elements.
 
-All failures are collected rather than stopping at the first, and every bound and message is rendered at expansion
+Failures are collected rather than stopping at the first, and every bound and message is rendered at expansion
 time, so a failing check pushes a `&'static str` and allocates nothing.
 
 ### Custom and cross-field rules
@@ -279,6 +279,9 @@ implementations accumulate into.
 | `merge(other)` / `merge_at(prefix, other)` | fold one error into another, optionally under a prefix |
 | `with_status(status)` | override the status this error responds with |
 | `is_empty()` / `len()` / `status()` | read the accumulated state |
+
+An error holds 100 failures at most and drops the rest, so a small request with many invalid items does not get a large
+response.
 
 ### Choosing the status
 

@@ -8,7 +8,7 @@
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.17", features = ["test"] }
+volga = { version = "0.18", features = ["test"] }
 serde_json = "1"
 ```
 
