@@ -7,6 +7,9 @@ the [Agent Skill](../docs/en/agent-skill.md) page hands out. It runs from npm's
 `predocs:build` / `predocs:dev` hooks, so any docs build ships an archive
 matching the tree in git; the zip itself is generated, not committed.
 
+`references/migration.md` in the archive is the site's
+[Migration](../docs/en/reference/migration.md) page with absolute links.
+
 ```bash
 python3 ci/build-skill.py
 ```
@@ -30,6 +33,7 @@ check, in a second, with nothing to install:
   0.13" and the like fail anywhere in `docs/` except the Migration and Agent
   Skill pages. The skill is exempt.
 * **Same pages in both locales.** Every `docs/en` page has its `docs/ru` pair.
+* **`SKILL.md` within its size.** 500 lines and 20,000 characters at most.
 
 ```bash
 python3 ci/check-docs.py

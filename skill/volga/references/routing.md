@@ -13,7 +13,7 @@ app.map_patch("/items/{id}", update);
 app.map_delete("/items/{id}", remove);
 app.map_head("/items/{id}", head);
 app.map_options("/items", options);
-app.map_query("/search", search);     // the HTTP QUERY verb (0.9.4+)
+app.map_query("/search", search);     // the HTTP QUERY verb
 app.map_trace("/", trace);
 app.map_connect("/", connect);
 
@@ -21,14 +21,12 @@ app.map_connect("/", connect);
 app.map("PURGE", "/cache/{key}", purge);
 ```
 
-`map_get` also answers `HEAD` for the same path — headers, no body. Since
-0.10.0 there is no second route behind that: routing hands a `HEAD` request
-with no route of its own to the `GET` route, so it travels through that
-route's middleware, group middleware and CORS policy. A `HEAD` health check
-against a route behind `authorize` now answers `401` / `403` where it used
-to answer `200`. `App::without_implicit_head()` is **removed**; map
-`map_head` explicitly to override the path, which takes precedence and runs
-its own middleware and none of the `GET` route's.
+`map_get` also answers `HEAD` for the same path — headers, no body. Routing
+hands a `HEAD` request with no route of its own to the `GET` route, so it
+travels through that route's middleware, group middleware and CORS policy: a
+`HEAD` health check against a route behind `authorize` answers `401` / `403`.
+Map `map_head` explicitly to override the path, which takes precedence and
+runs its own middleware and none of the `GET` route's.
 
 Two routes reaching one position under **different parameter names** panic
 at registration in two cases — one verb naming its own route twice
@@ -48,13 +46,10 @@ app.map_fallback(|| async { not_found!("no such route") });
 
 A fallback takes extractors of the head — headers, the URI, cookies,
 `ClientIp`, `Dc<T>`, `HostEnv`, `Config<T>`, a `FromRequestHead` of your
-own — but not the body and not path parameters. Since 0.10.0 the per-request scope is built
-for these requests, so those extractors work rather than failing with a
-`500`, and an error out of a fallback is answered by the application's
-`map_err`. `FromRawRequest` is removed; `FallbackHandler::call` now takes
-an `HttpRequest`.
+own — but not the body and not path parameters. An error out of a fallback
+is answered by the application's `map_err`.
 
-Since 0.11.1 a **group** carries a fallback of its own, for the requests
+A **group** carries a fallback of its own, for the requests
 under its prefix that no route answers — any method:
 
 ```rust
@@ -99,22 +94,19 @@ app.group("/api/v1", |api| {
 ```
 
 A group is the unit that middleware, CORS policies, rate-limit policies,
-request body limits (0.13.1+) and authorization attach to — anything callable on a `Route` is callable on the
-group, and applies to every route inside it.
+request body limits and authorization attach to — anything callable on a
+`Route` is callable on the group, and applies to every route inside it.
 
-Since 0.10.0 a group is a real **scope**: it applies what it holds once its
-closure returns, so a `g.with(require_api_key)` written *below* a route
-reaches that route too. Before 0.10.0 the group read its configuration at
-each `map_*`, and anything registered after a route silently missed it —
-which is how routes ended up escaping their group's `authorize` or
-`token_bucket`. Middleware still *runs* in registration order, an outer
-scope wraps an inner one, and a CORS policy or body limit chosen by a
-route or a nested group is not replaced by the enclosing group's.
+A group is a **scope**: it applies what it holds once its closure returns, so
+a `g.with(require_api_key)` written *below* a route reaches that route too.
+Middleware *runs* in registration order, an outer scope wraps an inner one,
+and a CORS policy or body limit chosen by a route or a nested group is not
+replaced by the enclosing group's.
 
 ## Handlers
 
 A handler is a function or closure whose parameters are extractors and whose
-result implements `IntoResponse`. Since 0.11.0 it comes in two shapes, told
+result implements `IntoResponse`. It comes in two shapes, told
 apart by the signature: **asynchronous** (`async fn`, or a closure returning
 a future) and **synchronous** (a plain `fn`, or a closure returning the
 response itself). All of these are handlers:
@@ -131,7 +123,7 @@ async fn get_user(id: u64, repo: Dc<Repo>) -> HttpResult {
 }
 app.map_get("/users/{id}", get_user);
 
-// synchronous: nothing to await, so no future to build (0.11.0+)
+// synchronous: nothing to await, so no future to build
 app.map_get("/sum/{x}/{y}", |x: i32, y: i32| x + y);
 app.map_get("/hello/{name}", |name: String| ok!("Hello {name}!"));
 ```
@@ -169,8 +161,8 @@ Both shapes are accepted by every `map_*` and `map` on `App` and
 The shape is carried by a marker (`volga::marker::{Async, Immediate}`),
 the **last** generic parameter of every registering method and handler
 trait, defaulted to `Async`. It is inferred, so only a call site that spells
-generics out changes: `app.map_get::<_, _, (i32,), _>(..)`. A bound
-`F: GenericHandler<Args>` still means the async shape; add a generic `M`
+generics out names it: `app.map_get::<_, _, (i32,), _>(..)`. A bound
+`F: GenericHandler<Args>` means the async shape; add a generic `M`
 (`F: GenericHandler<Args, M>`) to accept both. `App::map` / `RouteGroup::map`
 call their method parameter `V`, and `map_msg` / `MessageHandler` call the
 message type `Msg`.
@@ -197,7 +189,7 @@ use volga::Path;
 app.map_get("/hello/{name}/{age}", |Path((name, age)): Path<(String, u32)>| async move {
     ok!("Hello {name}, age {age}")
 });
-app.map_get("/users/{id}", |Path(id): Path<u64>| ok!("user {id}")); // 0.13.0+
+app.map_get("/users/{id}", |Path(id): Path<u64>| ok!("user {id}"));
 
 // 3. named struct — needs serde::Deserialize
 use volga::NamedPath;
@@ -213,33 +205,32 @@ app.map_get("/hello/{name}/{age}", |NamedPath(p): NamedPath<Params>| async move 
 
 A positional parameter is any type implementing `FromPathArg`: the
 primitives, `String`, `Box<str>`, `Cow<'static, str>`, the `std::net`
-addresses, `PathBuf` and, with the `uuid` feature (in `full`, 0.13.0+),
+addresses, `PathBuf` and, with the `uuid` feature (in `full`),
 `uuid::Uuid`. A value that fails to parse answers `400` before the handler
 runs.
 
-* **A handler reads only what its route declares** (0.14.0). Reading more
-  positional parameters than the route (with its group prefix) declares
-  **panics where it is mapped**, naming the route — `map_get("/sum", |x: i32,
-  y: i32| ..)` is one; declare `/sum/{x}/{y}` or use `Query<T>`. Before
-  0.14.0 such a route answered `500` on every request. `Option<T>` and
-  `Result<T, Error>` opt out — an extra `Option<T>` reads `None` — and
-  reading fewer is fine. `NamedPath<T>` and middleware are not checked.
-* **`Path<T>` of a single type reads exactly one parameter** (0.13.0+). On a
-  route declaring two, mapping `Path<u32>` panics (0.14.0; a `500` before)
-  rather than take the first — `Path<OrderId>` on
-  `/users/{user_id}/orders/{order_id}` would read the user's id. Use a
-  tuple or `NamedPath<T>` there. A tuple of `N` needs at least `N`.
+* **A handler reads only what its route declares.** Reading more positional
+  parameters than the route (with its group prefix) declares **panics where it
+  is mapped**, naming the route — `map_get("/sum", |x: i32, y: i32| ..)` is
+  one; declare `/sum/{x}/{y}` or use `Query<T>`. `Option<T>` and
+  `Result<T, Error>` opt out — an extra `Option<T>` reads `None` — and reading
+  fewer is fine. `NamedPath<T>` and middleware are not checked.
+* **`Path<T>` of a single type reads exactly one parameter.** On a route
+  declaring two, mapping `Path<u32>` panics rather than take the first —
+  `Path<OrderId>` on `/users/{user_id}/orders/{order_id}` would read the
+  user's id. Use a tuple or `NamedPath<T>` there. A tuple of `N` needs at
+  least `N`.
 * `Path<SomeStruct>` does not compile — a struct goes into `NamedPath<T>`,
   and the error says so.
 
-### Path parameters of your own types (0.13.0+)
+### Path parameters of your own types
 
 `volga::http::endpoints::args::{FromPathArg, PathArg}` are public. Implement
-`FromPathArg` and the type is the `T` of `Path<T>` and a `Path<(..)>`
-element — not a bare handler argument (it was before 0.15.0; a bare type of
-your own is now a [`FromRequestHead`](#extractors-of-your-own-0150)), and an
-optional one is `Option<Path<T>>`. `PathArg::parse` goes through `FromStr` and answers
-`400` on failure, so a newtype takes one line:
+`FromPathArg` and the type is the `T` of `Path<T>` and a `Path<(..)>` element
+— not a bare handler argument (a bare type of your own is a
+[`FromRequestHead`](#extractors-of-your-own)), and an optional one is
+`Option<Path<T>>`. `PathArg::parse` goes through `FromStr` and answers `400`
+on failure, so a newtype takes one line:
 
 ```rust
 use volga::{Path, error::Error, ok};
@@ -269,7 +260,7 @@ parameter validates as `Valid<Path<T>>` (see `references/validation.md`).
 `FromPathArgs` (what `Path<T>` reads its `T` through) is implementable too:
 `PathArgs::iter()` yields the parameters in pattern order, with `len()` /
 `is_empty()`. State what it reads in `const ARITY: RangeInclusive<usize>`
-(0.14.0; default: any number) and mapping it on a route that declares
+(default: any number) and mapping it on a route that declares
 another number panics. Still answer `500` from `from_path_args` when the
 count is wrong — middleware is not checked — since that is a code mistake,
 not a bad request. A `FromPathArgs` type is
@@ -286,23 +277,18 @@ use uuid::Uuid;
 app.map_get("/files/{id}", |id: Uuid| ok!("file {id}")); // not a UUID -> 400
 ```
 
-Since 0.10.0 each endpoint binds the names **its own pattern** was written
-with, so `POST /users/{name}` mapped beside `GET /users/{id}` binds `name`.
-Before 0.10.0 the whole position took whichever name reached it first, so
-`NamedPath<T>` on the `POST` was handed `id` and failed to deserialize —
-and a handler written around that, reading `id` from a route that says
-`{name}`, now reads nothing. Positional extractors never looked at the name
-and are unaffected.
+Each endpoint binds the names **its own pattern** was written with, so
+`POST /users/{name}` mapped beside `GET /users/{id}` binds `name`. Positional
+extractors do not look at the name.
 
 A literal segment wins over a parameter wherever both could match, but only
-where it leads to a route: since 0.10.1 a lookup that runs out of literals
-backtracks to the nearest parameter it passed over. `GET /files/{name}`
-answers `/files/shared` even with `/files/shared/latest` mapped beside it —
-before 0.10.1 mapping the longer route made the shorter request `404`. A
-literal carrying a handler for another method still answers `405` rather
+where it leads to a route: a lookup that runs out of literals backtracks to
+the nearest parameter it passed over. `GET /files/{name}` answers
+`/files/shared` even with `/files/shared/latest` mapped beside it. A
+literal carrying a handler for another method answers `405` rather
 than falling through to a parameter, and each node is visited at most once.
 
-### Catch-all parameters (0.11.0+)
+### Catch-all parameters
 
 A route's **last** segment can be `{*name}`, binding the rest of the path as
 one value:
@@ -315,7 +301,7 @@ app.map_get("/files/{*path}", |path: String| async move { ok!("{path}") });
 * It reads **at least one** segment: `/files` and `/files/` are not
   answered by it and can be mapped separately.
 * The value is the rest of the path, separators and a trailing `/` kept,
-  decoded whole (0.13.0): `GET /files/a%2Fb/c` binds `"a/b/c"`.
+  decoded whole: `GET /files/a%2Fb/c` binds `"a/b/c"`.
 * Precedence at every position: literal, then parameter, then catch-all;
   the first position two routes differ at decides, in any mapping order.
   `/assets/{*path}` answers `/assets/app.js` ahead of `/{lang}/{page}`.
@@ -331,7 +317,7 @@ app.map_get("/files/{*path}", |path: String| async move { ok!("{path}") });
   `/files/{*path}`) the catch-all is left out of the shared document, with a
   debug-build warning at startup.
 
-### How values are decoded (0.13.0+)
+### How values are decoded
 
 The router percent-decodes the path **once**, segment by segment, and every
 extractor — plain arguments, `FromPathArg` types, `Path<T>`, `NamedPath<T>` —
@@ -353,10 +339,6 @@ reads the decoded value: `John%20Doe` → `"John Doe"`, `100%25` → `"100%"`,
   literal (or a group or static-mount prefix) carrying a percent-escape —
   `"/lit/a%20b"` — **panics** at mapping, since it could only match
   `a%2520b`.
-
-Before 0.13.0 positional extractors read values undecoded and accepted
-malformed escapes; code that decoded `String` parameters by hand must drop
-it on upgrade.
 
 ## Query parameters
 
@@ -389,14 +371,14 @@ missing non-`Option` field is a `400` with the serde message; wrap fields in
 | `Multipart` | `multipart/*` (any subtype) | `multipart` |
 | `File` | a single streamed upload | — |
 | `ByteStream` | the body as an async byte stream | — |
-| `HttpBody` | the raw body (0.9.4+) | — |
+| `HttpBody` | the raw body | — |
 | `HttpBodyStream` | the body as a `Stream<Item = Result<Bytes, Error>>` | — |
 | `HttpRequest` | the whole request | — |
 
 Only **one** body extractor per handler: the body is a stream that is consumed
 once, and `HttpRequest` counts as one. Head-only extractors (`Path`, `Query`,
 `HttpHeaders`, `Dc`, a `FromRequestHead` of your own) combine with it freely.
-Since 0.15.0 three combinations fail `cargo build` (not `cargo check`) with a
+Three combinations fail `cargo build` (not `cargo check`) with a
 message naming the rule: two body extractors, anything after `HttpRequest`
 (it stands **last**: `|id: u64, req: HttpRequest|`), and positional
 parameters next to `Path<T>` / `NamedPath<T>`. The default body limit is 5 MB; a body over it answers **`413`**
@@ -417,7 +399,7 @@ app.map_post("/users", |user: Json<User>| async move {
 `Json<T>`, `Form<T>`, `Query<T>` and `Path<T>` are tuple structs — `.0`
 unwraps, and `Deref` gives field access without it.
 
-Since 0.9.9, any of them can be wrapped in `Valid<..>` (`ValidJson<T>`,
+Any of them can be wrapped in `Valid<..>` (`ValidJson<T>`,
 `ValidQuery<T>`, `ValidForm<T>`, `ValidNamedPath<T>`) to run the payload's own
 `Validate` impl before the handler is entered — see
 `references/validation.md`.
@@ -460,14 +442,13 @@ app.map_post("/upload", |file: File| async move {
 ```
 
 `save(dir)` names the file after the client's `Content-Disposition` name,
-but since 0.15.1 keeps only what follows its last `/` or `\`, so the file
+but keeps only what follows its last `/` or `\`, so the file
 stays in `dir`; a name with nothing usable left (`..`, a trailing
 separator) answers `400`. `file.name()` returns the name **as sent** — never
 `save_as(dir.join(name))` with it. `Field::save` and `save_all` behave the
-same. Before 0.15.1 `save` kept the folders of the name: `../../x` wrote
-outside `dir`.
+same.
 
-Since 0.18.0 `save` answers `409` when the file exists, and only `save_as`
+`save` answers `409` when the file exists, and only `save_as`
 replaces one. Both write to a temporary file in the same folder and move it
 once the body is complete, so a failed upload leaves the old file as it was;
 the app needs permission to create files in the folder. `save_as` replaces a
@@ -495,10 +476,10 @@ app.map_post("/upload", |mut files: Multipart| async move {
 });
 ```
 
-`save_all` skips the fields without a file name (0.18.0; it wrote text fields
-as files before) and stops at the first file it cannot save, keeping the ones
-before it. `field.save` writes a field without a file name under the name of
-the field: check `field.file_name()` when the form has text fields.
+`save_all` skips the fields without a file name and stops at the first file it
+cannot save, keeping the ones before it. `field.save` writes a field without a
+file name under the name of the field: check `field.file_name()` when the form
+has text fields.
 
 Outgoing — `Multipart` also implements `IntoResponse`:
 
@@ -527,8 +508,8 @@ it is not byte-perfect — forward the raw `HttpBody` when that matters).
 
 The limit is set at three levels, and the **most specific one wins**: a
 route's over its group's, a nested group's over the outer group's, a
-group's over the application's. Group and route limits are 0.13.1+; they
-replace the application's, so they can raise it as well as lower it.
+group's over the application's. A group or route limit replaces the
+application's, so it can raise it as well as lower it.
 
 ```rust
 use volga::{App, Json, Limit, http::HttpBodyStream, ok};
@@ -573,7 +554,7 @@ app.map_post("/proxy", |body: volga::HttpBody| async move {
   yields one error, then ends. A handler that never reads the body is not
   affected.
 * The message is `request body is larger than the limit` whichever reader
-  it is (0.14.0) — no `JSON parsing error:` / `Form Data parsing error:`
+  it is — no `JSON parsing error:` / `Form Data parsing error:`
   in front; other read failures pass through unprefixed too, and only a
   body that does not deserialize is a parsing error. The limit is not in
   the message: read `HttpRequest::body_limit()` if the client should hear
@@ -617,7 +598,7 @@ struct ApiKey;
 ```
 
 A `Header<T>` parameter is required: a request without the header answers
-`400` (0.15.0; `404` before), and so does `HttpHeaders::try_get`. Take
+`400`, and so does `HttpHeaders::try_get`. Take
 `Option<Header<T>>`, or `HttpHeaders` and `get_raw`, when the header is
 optional.
 
@@ -661,7 +642,7 @@ let c = Cookie::build(("session-id", value))
 `app.add_singleton(SignedKey::generate())` or `PrivateKey::generate()`.
 Both features imply `di`.
 
-## Extractors of your own (0.15.0)
+## Extractors of your own
 
 A type your app derives from every request — the current user, a tenant, a
 locale — implements `FromRequestHead` (`volga::http`). One impl serves
@@ -703,19 +684,18 @@ app.map_get("/whoami", |client: Client| ok!("{}", client.0));
 * An `Err` answers before the handler, with its status.
 * Asynchronous work (a session lookup) goes to a `with` middleware that
   fills a slot — `app.add_scoped_slot::<Session>()`, then
-  `slot.fill(session)?` on a `Slot<Session>` (0.17.0) — and the extractor
-  reads `Option<Dc<Session>>`, declaring `Session` in `dependencies`. On
-  0.16 and older the slot is a scoped `OnceLock` service.
+  `slot.fill(session)?` on a `Slot<Session>` — and the extractor reads
+  `Option<Dc<Session>>`, declaring `Session` in `dependencies`.
 * `FromRequest` and `FromRequestRef` are sealed bounds: an `impl` of either
-  does not compile. `FromRequestParts` and `FromContainer` are removed.
+  does not compile.
 
 ## Other extractors
 
 | Extractor | Gives |
 |---|---|
 | `Dc<T>` | a dependency from the container (feature `di`) |
-| `Slot<T>` | the slot of `T` to fill, in a middleware (feature `di`, 0.17.0) |
-| `RangeRequest` | the `Range` / `If-Range` of a `GET`, for the ranged `file!` (0.17.0) |
+| `Slot<T>` | the slot of `T` to fill, in a middleware (feature `di`) |
+| `RangeRequest` | the `Range` / `If-Range` of a `GET`, for the ranged `file!` |
 | `Config<T>` | a bound configuration section (feature `config`) |
 | `CancellationToken` | cancelled when the client gives up before the request is answered |
 | `ClientIp` | the peer address (`into_inner()` for the `SocketAddr`) |

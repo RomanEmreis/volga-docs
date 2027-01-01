@@ -1,4 +1,4 @@
-# Validating extracted data (0.9.9+)
+# Validating extracted data
 
 Two pieces, both unconditional — no feature, no dependency:
 
@@ -24,12 +24,10 @@ because `Json`, `Query`, `Form` and `NamedPath` deref to their payload, so one
 blanket impl covers them; `Valid<E>` derefs to `E`, so field access still works
 without unwrapping.
 
-Each alias is `Valid` plus the name of the extractor it wraps.
-`ValidNamedPath` was `ValidPath` before 0.14.1; the old name is deprecated
-and fails `clippy -D warnings`. There is no alias over the positional
-`Path<T>`: `Path<T>` of several parameters reads a tuple, and a downstream
-crate cannot implement `Validate` for a tuple — reaching for
-`Valid<Path<(..)>>` is the predictable slip. Since 0.13.0 a **single**
+Each alias is `Valid` plus the name of the extractor it wraps. There is no
+alias over the positional `Path<T>`: `Path<T>` of several parameters reads a
+tuple, and a downstream crate cannot implement `Validate` for a tuple —
+reaching for `Valid<Path<(..)>>` is the predictable slip. A **single**
 parameter of your own type works as `Valid<Path<T>>` once `T` implements
 both `FromPathArg` (reading) and `Validate` (the rules):
 
@@ -100,8 +98,8 @@ order**.
 `length` and `range` take an optional `message = ".."`. `custom` does not — its
 message is whatever error it returns. Field rules run first, then `schema`. All
 failures are collected, not stopped at the first, and every bound and message is
-rendered at expansion time, so a failing check allocates nothing. Since 0.18.0
-an error holds 100 failures at most and drops the rest.
+rendered at expansion time, so a failing check allocates nothing. An error
+holds 100 failures at most and drops the rest.
 
 ```rust
 use serde::Deserialize;
@@ -184,7 +182,7 @@ impl Validate for KeyValue {
 
 `type Error` is anything that converts into `volga::error::Error` and
 answers with that conversion's status. For your own error type that is
-`impl IntoError` (0.12.0+) — never a hand-written `From<T> for Error`, which
+`impl IntoError` — never a hand-written `From<T> for Error`, which
 `IntoError` already provides and would conflict with.
 
 ## Reported names
@@ -270,5 +268,5 @@ so a hand-written impl is unaffected.
 ## Not to be confused with
 
 `filter` (see `references/middleware.md`) rejects a request *before* extraction,
-on the path, method or headers, and answers `404` when it returns `false`.
-`Valid<E>` runs after extraction and answers `400`.
+on the path, method or headers: `false` answers `400`, `Request rejected by filter`.
+`Valid<E>` runs after extraction and answers `400` with the failures.

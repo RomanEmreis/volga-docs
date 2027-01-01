@@ -16,6 +16,9 @@
 3. Both locales have the same pages. A page added to `docs/en` without its
    `docs/ru` translation (or the other way round) fails here.
 
+4. `SKILL.md` stays short. An agent reads the whole file on every task, so
+   details go to the files in `references/`.
+
 Usage: python3 ci/check-docs.py
 """
 
@@ -38,7 +41,6 @@ HISTORY_PAGES = {
     DOCS / "ru" / "reference" / "migration.md",
     DOCS / "en" / "agent-skill.md",
     DOCS / "ru" / "agent-skill.md",
-    SKILL / "volga" / "references" / "migration.md",
 }
 
 # `volga = { version = "0.15", ... }`, `volga-oauth-client = "0.15"` and so on
@@ -57,6 +59,11 @@ HISTORY = [
         r"\b(?:добавлен[аоы]?|изменен[аоы]?|изменён|удален[аоы]?|удалён|появил(?:ся|ась|ось|ись)) в (?:версии )?0\.\d+",
     )
 ]
+
+
+# The size recommended for SKILL.md: https://agentskills.io/specification
+SKILL_MAX_LINES = 500
+SKILL_MAX_CHARS = 20_000  # about 5000 tokens
 
 
 def minor(version: str) -> str:
@@ -146,12 +153,25 @@ def check_locales() -> list[str]:
     ]
 
 
+def check_skill_size() -> list[str]:
+    skill_md = SKILL / "volga" / "SKILL.md"
+    text = skill_md.read_text(encoding="utf-8")
+    lines = len(text.splitlines())
+    if lines <= SKILL_MAX_LINES and len(text) <= SKILL_MAX_CHARS:
+        return []
+    return [
+        f"{rel(skill_md)}: {lines} lines, {len(text)} characters; "
+        f"the limit is {SKILL_MAX_LINES} lines, {SKILL_MAX_CHARS} characters"
+    ]
+
+
 def main() -> int:
     expected = expected_version()
     sections = [
         (f"One Volga version ({expected})", check_versions(expected)),
         ("No version history outside Migration", check_history()),
         ("Same pages in en and ru", check_locales()),
+        ("SKILL.md within its size", check_skill_size()),
     ]
     failed = False
     for title, problems in sections:

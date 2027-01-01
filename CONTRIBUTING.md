@@ -46,7 +46,7 @@ The guides describe the current release only. A reader should never need to know
 * **One version everywhere.** Every `volga*` dependency in a `Cargo.toml` snippet names the current minor release (`"0.15"`, not `"0.15.1"`), and so do CI and the Migration intro. `check-docs.py` fails on any other.
 * **Deprecated APIs leave the guides** in the release that deprecates them. The old name appears only on the Migration page.
 
-The Migration page and the Agent Skill page are about versions, so these rules do not apply to them. Neither do the skill's reference files, whose "Since 0.x" notes help an agent upgrade old code.
+The Migration page and the Agent Skill page are about versions, so these rules do not apply to them.
 
 ## Code snippets
 
@@ -84,7 +84,9 @@ The [tutorial](docs/en/tutorial/overview.md) builds one bookmarks service. Each 
 
 * `SKILL.md` names the release it describes in `volga-version`, and the Agent Skill page says the same in its download note. `check-docs.py` checks that they agree.
 * Its snippets are checked as fragments with extra features: see the command in [Checks before a pull request](#checks-before-a-pull-request).
-* Its `references/migration.md` gets the same upgrade notes as the site's Migration page.
+* **`SKILL.md` stays within 500 lines and 20,000 characters.** An agent reads all of it on every task. `check-docs.py` fails on a longer one.
+* **One fact has one place.** `SKILL.md` holds only what compiles and then goes wrong, a few lines per rule, and the files in `references/` hold the details. A new error message or an unexpected status is a row in `references/troubleshooting.md`.
+* **The skill describes the current release**, without "Since 0.x" notes. `references/migration.md` is not in the repository: `ci/build-skill.py` makes it from the site's Migration page. A renamed API also gets a row in "Names from older code" in `SKILL.md`.
 
 ## Checks before a pull request
 
@@ -106,7 +108,7 @@ Do this for every release, in one pull request per release.
 
 1. Read the release's entry in the [CHANGELOG](https://github.com/RomanEmreis/volga/blob/main/CHANGELOG.md) and the merged pull requests behind it.
 2. For each user-visible change, find the pages it touches in `docs/` and `skill/` (search for the API names) and update them to describe the new behaviour, with no "since".
-3. Add a `## 0.x.y` section to the top of the Migration page in both locales, and to `skill/volga/references/migration.md`, if anything needs a user's action.
+3. Add a `## 0.x.y` section to the top of the Migration page in both locales, if anything needs a user's action. The skill takes its upgrade notes from this page.
 4. A new feature goes to the page of its section, or to a new page if it is big enough; see [Where a change goes](#where-a-change-goes). A new Cargo feature also goes to [Feature Flags](docs/en/getting-started/features.md).
 5. Set `volga-version` in `skill/volga/SKILL.md` and the version in the Agent Skill page's download note, in both locales.
 6. Run the [checks](#checks-before-a-pull-request) and the tutorial's tests.

@@ -85,9 +85,8 @@ use volga::headers::ContentType;
 ok!(body; [ContentType::json()]);
 ```
 
-A value given as a string is ASCII only: volga 0.17 requires `http` 1.6,
-which refuses anything else, so `[("x-name", "résumé")]` compiles and makes
-the macro return an error instead of the response. The same goes for
+A value given as a string is ASCII only: `[("x-name", "résumé")]` compiles
+and makes the macro return an error instead of the response. The same goes for
 `try_insert_raw_header` and `Header::try_from(&str)`. Encode such text, or
 build the value with `HeaderValue::from_bytes`.
 
@@ -115,7 +114,7 @@ permanent_redirect!("/v2/items");     // 308
 use tokio::fs::File as TokioFile;
 let name = "report.pdf";
 let f = TokioFile::open(name).await?;
-file!(name, f);                       // Content-Disposition attachment, name escaped (0.15.1)
+file!(name, f);                       // Content-Disposition attachment, name escaped
 
 html!("<h1>hi</h1>");
 
@@ -123,13 +122,11 @@ let index = "index.html";
 html_file!(index, TokioFile::open(index).await?);
 ```
 
-`file!` takes a `&str` or (0.15.1) a `String` name and builds
-`Content-Disposition` per RFC 6266 / RFC 8187 since 0.15.1: `"` and `\`
-escaped, a non-ASCII name sent in `filename*`, control characters replaced
-— so the name may come from the request. Before 0.15.1 it went in as is,
-and `a"; filename="evil.exe` chose what the browser saved. For any other
-download, build the header with `ContentDisposition::attachment`, never by
-`format!`:
+`file!` takes a `&str` or a `String` name and builds `Content-Disposition` per
+RFC 6266 / RFC 8187: `"` and `\` escaped, a non-ASCII name sent in
+`filename*`, control characters replaced — so the name may come from the
+request. For any other download, build the header with
+`ContentDisposition::attachment`, never by `format!`:
 
 ```rust
 use volga::{HttpBody, headers::ContentDisposition, stream};
@@ -141,7 +138,7 @@ app.map_get("/export/{name}", |name: String| async move {
 });
 ```
 
-Ranges (0.17.0): given a `RangeRequest` after the file, `file!` answers one
+Ranges: given a `RangeRequest` after the file, `file!` answers one
 range `206` with `Content-Range`, one past the end `416`, anything else
 `200` with the whole file, always with `Accept-Ranges: bytes` and the
 `Content-Length` it sends. `If-Range` is compared with the `ETag` /
@@ -185,7 +182,7 @@ async fn get_user(name: String) -> Form<User> {
 
 ## Errors
 
-### A handler's `Err` is an error, never a response (0.12.0+)
+### A handler's `Err` is an error, never a response
 
 A handler returning `Result<T, E>` answers `Ok` with `T`. `Err` is converted
 into `volga::error::Error` through `IntoError` and handed to the error
@@ -305,9 +302,9 @@ app.map_err(|error: Error| -> HttpResult {
 });
 ```
 
-`status` and `instance` are **methods**, not fields, since 0.9.0.
+`status` and `instance` are **methods**, not fields.
 
-Answer with `error.status()`, never a fixed status: since 0.15.0 the error
+Answer with `error.status()`, never a fixed status: the error
 handler also gets volga's own rejections, so `status!(500, ..)` turns every
 one of them into a `500`:
 
@@ -327,13 +324,13 @@ them. A CORS preflight `204`, a static `304`, the HTTPS redirect and an
 implicit `HEAD` stay responses.
 
 `map_err` is also available per route and per group; the innermost one
-wins. Since 0.15.0 a scoped `map_err` / `map_problem` covers its **whole**
+wins. A scoped `map_err` / `map_problem` covers its **whole**
 route or group — handlers, middleware, filters, `authorize` — whatever order
 it was registered in, and a second one replaces the first. An error it
 answers with passes to the group around it, then to `App::map_err`; the
 global middleware and the app's fallback reach `App::map_err` only.
 
-### Headers on an error (0.15.0)
+### Headers on an error
 
 `Error::with_header(header)` adds a header to whatever response the error
 is answered with — the default handler, `map_problem` or yours — unless
@@ -408,15 +405,13 @@ app.map_problem();
 
 `map_problem()` is `map_err` with volga's own handler: whichever of the two
 is called last handles the errors. `Route` and `RouteGroup` have their own
-for their whole scope. On `App` it was `use_problem_details()` before 0.14.1; the
-old name is deprecated.
+for their whole scope.
 
 An error carrying a response of its own (`with_response`, a `Problem` as
 `Err`) is sent as it is.
 
 `Problem` is `#[non_exhaustive]` — build it with `Problem::new(..)` and the
-builders, never a struct literal. The old `problem!` macro was removed in
-0.9.2.
+builders, never a struct literal.
 
 ## Handler return-type cheat sheet
 
@@ -430,4 +425,4 @@ builders, never a struct literal. The old `problem!` macro was removed in
 | `std::io::Error` | mapped through the error pipeline |
 | `Result<T, E>`, `E: IntoError` or `Error` | `Ok` rendered, `Err` through the error handler |
 | `Result<T, String>` | compiles, but every `Err` is a **500** |
-| `Result<T, HttpResponse>` / `Result<T, Json<_>>` | does not compile since 0.12.0 — use `with_response` |
+| `Result<T, HttpResponse>` / `Result<T, Json<_>>` | does not compile — use `with_response` |

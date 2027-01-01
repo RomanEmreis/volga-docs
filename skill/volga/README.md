@@ -18,12 +18,19 @@ volga/
     ├── security.md             Basic auth, JWT, authorizers, OAuth 2.1/OIDC, DPoP, m2m grants, TLS
     ├── realtime.md             WebSockets, WebSocket-over-HTTP/2, Server-Sent Events
     ├── operations.md           feature flags, shutdown, cancellation, tracing, OpenAPI, testing
-    └── migration.md            symptom → cause, and the 0.8.x → 0.18.0 upgrades
+    ├── troubleshooting.md      compile errors, panics at startup, unexpected statuses
+    └── migration.md            what changes between releases (in the archive only)
 ```
 
 `SKILL.md` is deliberately short: it establishes the version and feature
-set, lists the traps that make pre-0.13.0 volga code fail, and routes to one
-reference file. The agent loads the rest only when the task calls for it.
+set, lists the traps, and routes to one reference file. The agent loads the
+rest only when the task calls for it.
+
+`migration.md` is the
+[Migration](https://romanemreis.github.io/volga-docs/en/reference/migration.html)
+page of the site. Only the archive from the site contains it. If you copy this
+directory from the repository, the agent opens the page by the link in
+`SKILL.md`.
 
 ## Install
 

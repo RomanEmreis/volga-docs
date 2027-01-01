@@ -69,8 +69,7 @@ impl AuthClaims for MyClaims {
 ```
 
 `exp` is what makes a token expire — omit it and tokens never do. The derive
-is for **structs**: since 0.10.1 an enum or a union is a compile error rather
-than an empty `AuthClaims` impl that made every authorizer say no. A struct
+is for **structs**: an enum or a union is a compile error. A struct
 with none of `role` / `roles` / `permissions` is fine — the trait's methods
 all have defaults.
 
@@ -98,18 +97,17 @@ Key constructors on both `EncodingKey` and `DecodingKey`:
 `from_ed_pem` (these return `Result`), and `from_pem_file`, `from_file`,
 `from_env`, `from_env_base64`, each with a `try_*` sibling that returns
 `Result` instead of panicking. The panicking forms are meant to run once at
-startup. Since 0.15.1 an empty HMAC secret is refused: `from_secret`,
+startup. An empty HMAC secret is refused: `from_secret`,
 `from_env` and `from_file` panic on an empty secret, variable or file, and
 `try_from_secret` / `try_from_env` / `try_from_file` return the error — with
 an empty key anyone can sign a token the server accepts. Never read the
 secret with `unwrap_or_default()`.
 
 `jsonwebtoken` types are **not** re-exported — `EncodingKey::from_rsa_der`
-and `ErrorKind` do not exist here. Since 0.15.1 volga is on `jsonwebtoken`
-12, which rejects a token whose header lists an unknown critical extension
-(`crit`): `401`.
+and `ErrorKind` do not exist here. A token whose header lists an unknown
+critical extension (`crit`) is rejected: `401`.
 
-Since 0.13.2 `DecodingKey::from_jwk` builds a verification key from a JSON
+`DecodingKey::from_jwk` builds a verification key from a JSON
 Web Key — RSA, EC, Ed25519 (`OKP`) or `oct` — taken as JSON **text**, one
 key (an entry of a JWKS's `keys`, not the whole set):
 
@@ -130,7 +128,7 @@ issuer that rotates, validate against the issuer (below).
 ### Algorithms and keys
 
 `HS256` with an HMAC secret is the default. `with_alg` names the list of
-accepted algorithms: since 0.13.3 the first call **replaces** `HS256` and
+accepted algorithms: the first call **replaces** `HS256` and
 later calls add. `BearerTokenService::encode` signs with the **first**.
 
 ```rust
@@ -189,10 +187,7 @@ Authorizers compose:
 <!-- snippet: skip -->
 ```rust
 use volga::auth::{role, roles, permission, permissions, predicate};
-// `permission` is re-exported at `volga::auth` since 0.9.9. On 0.9.8 and
-// earlier it was the one of the five that was missing — reach for
-// `volga::auth::authorizer::permission` there. `permissions` is a different
-// function, whatever the compiler suggests.
+// `permission` takes one name, `permissions` a list
 
 let policy = role("admin")
     .or(roles(["editor", "contributor"]))
@@ -228,13 +223,13 @@ App::new().with_bearer_auth(|auth| auth
 * **`strip_token_from_request` is on.** The `Authorization` header is gone
   after successful validation.
 * **`with_aud` makes `aud` required.** `without_strict_aud()` opts out.
-* **`with_iss` makes `iss` required** (0.13.3). There is no opt-out: a
+* **`with_iss` makes `iss` required.** There is no opt-out: a
   token without `iss` is `401 invalid_token`, so leave `with_iss` out if
   tokens that must pass carry none. An empty set is a no-op.
-* `BearerTokenService::validation()` no longer exists — all token policy
-  lives on `BearerAuthConfig`.
+* All token policy lives on `BearerAuthConfig`, not on
+  `BearerTokenService`.
 * **A config built elsewhere** (a helper shared with tests) goes in whole
-  with `App::set_bearer_auth(config)` (0.14.1); `with_bearer_auth` starts
+  with `App::set_bearer_auth(config)`; `with_bearer_auth` starts
   its closure from the default.
 
 Status codes on a guarded route, as RFC 6750 Section 3.1 assigns them:
@@ -248,16 +243,14 @@ Status codes on a guarded route, as RFC 6750 Section 3.1 assigns them:
 | a valid token without the role or permission the route asks for | `403` | `insufficient_scope` |
 | validation could not complete — unreadable key, unreachable issuer | `503` | none |
 
-**Since 0.10.1 a rejected token is `401`, not `403`**, and a malformed one is
-`401` rather than `400`. `403` told a client holding a stale token that
-refreshing could not help, and disagreed with the `invalid_token` code beside
-it. Anything asserting `403` on an expired token is now wrong.
+**A rejected token is `401`, not `403`**, a malformed one included: the client
+can get a new token and try again. `403` says that a new token cannot help.
 
-**Since 0.15.0 each of these is an error**, not a plain response: it reaches
+**Each of these is an error**, not a plain response: it reaches
 `map_err` / `map_problem` (a scoped one included, whatever order it was
 registered in), the challenge and `Cache-Control: no-store` stay on the
 response as error headers, and the default handler answers with the reason
-as text where the body used to be empty. A `map_err` answering with a fixed
+as text. A `map_err` answering with a fixed
 status rewrites the `401` — answer with `error.status()`.
 
 ## OAuth 2.1 / OpenID Connect
@@ -278,9 +271,9 @@ app.map_get("/protected", protected).authorize::<MyClaims>(roles(["admin"]));
 ```
 
 The `iss` claim is constrained to that issuer and made **required**.
-Everything else — `aud`, expiry, roles — still comes from
-`with_bearer_auth`. Since 0.14.1 `set_oauth(OAuthConfig)` takes a config
-built elsewhere; `use_oauth()` is still required.
+Everything else — `aud`, expiry, roles — still comes from `with_bearer_auth`.
+`set_oauth(OAuthConfig)` takes a config built elsewhere; `use_oauth()` is
+still required.
 
 Key lifecycle, all automatic: fetched lazily on the first request; an
 unknown `kid` triggers a single-flight refresh rate-limited by
@@ -298,7 +291,7 @@ For a local issuer on plain HTTP:
     .with_client_config(|client| client.require_https(false)))
 ```
 
-#### Keys from a URL other than the issuer's (0.13.2)
+#### Keys from a URL other than the issuer's
 
 When the URL tokens carry in `iss` is not reachable from the server — the
 issuer is `http://localhost:8787` on the host and the API runs in a
@@ -356,9 +349,8 @@ is the one-argument shorthand for a minimal document.
 ### The client crate (`volga-oauth-client`)
 
 Independent of the server crate — usable from any Tokio program. Its TLS
-names aws-lc-rs itself (0.16.0), so a build that also compiles rustls's
-`ring` provider needs no `CryptoProvider::install_default`; before, the
-first client panicked with "no process-level CryptoProvider available".
+names aws-lc-rs itself, so a build that also compiles rustls's `ring`
+provider needs no `CryptoProvider::install_default`.
 
 <!-- snippet: skip -->
 ```rust
@@ -400,7 +392,7 @@ OAuthClient::new("my-client")
     .with_auth_method(ClientAuthMethod::Post);   // or Basic (default), or PrivateKeyJwt
 ```
 
-### Machine-to-machine grants (0.9.8)
+### Machine-to-machine grants
 
 Three grants where the client is the subject and no user is involved. All are
 builders on `OAuthClient`, take `with_scopes` / `with_resource` /
@@ -438,7 +430,7 @@ the server must list the grant in `grant_types_supported`, and a client built
 by `from_registration` must have had it approved in the registration's
 `grant_types`. Both surface as `ClientError::Validation`.
 
-### `private_key_jwt` (0.9.8, feature `private-key-jwt`)
+### `private_key_jwt` (feature `private-key-jwt`)
 
 <!-- snippet: skip -->
 ```rust
@@ -456,7 +448,7 @@ the algorithm is checked against the server's
 with `with_public_jwk(..)` and render the document with `jwks()` — the crate
 signs, it never derives a public key from a private one.
 
-### DPoP (0.9.8, feature `dpop`)
+### DPoP (feature `dpop`)
 
 Sender-constrained tokens (RFC 9449): the token is bound to a key the client
 holds, and every request carries a freshly signed proof.
@@ -524,28 +516,22 @@ let config = TlsConfig::new()
 
 `TlsConfig::from_pem("path/to/certs")` reads `cert.pem` / `key.pem` from a
 directory. The server config and the client-certificate verifiers name
-aws-lc-rs themselves (0.16.0): a build that also compiles rustls's `ring`
-provider needs no `CryptoProvider::install_default` (before, `run()`
-panicked without it), and an installed default does not change what volga
-uses. `dev-cert` generates with aws-lc-rs too. `TlsConfig` and `RedirectionConfig` are `#[non_exhaustive]` —
-builders only, no struct literals, no exhaustive matches.
+aws-lc-rs themselves: a build that also compiles rustls's `ring` provider
+needs no `CryptoProvider::install_default`, and an installed default does not
+change what volga uses. `dev-cert` generates with aws-lc-rs too. `TlsConfig`
+and `RedirectionConfig` are `#[non_exhaustive]` — builders only, no struct
+literals, no exhaustive matches.
 
 Redirection answers `307` in debug builds and `308` in release, so a cached
 redirect cannot pin a development machine. The `Location` is built from the
 host the request was addressed to — read from the request target first and
 `Host` second, which is the only order that finds anything over HTTP/2 — with
 the HTTPS port substituted. A request with no usable host (none, more than
-one `Host`, or an invalid one) is answered `400`; since 0.17.0 the
-redirection reads `Host` through the same check as the application port, so
-it refuses what that port refuses, and a `Host` with an empty host (`:8080`)
-too. Since 0.17.1 the redirection port has the header read timeout, and its
-connections count towards `with_max_connections`: leave room for them.
-
-Three 0.10.1 fixes here, all of which looked like "the redirect just does not
-happen": with the `http2` feature on (`full` includes it) the redirect
-listener accepted only HTTP/2, so browsers got nothing; an HTTP/2 request was
-answered `404` because the host was read from `Host` alone; and a request
-without a usable host was `404` rather than `400`.
+one `Host`, or an invalid one) is answered `400`: the redirection reads
+`Host` through the same check as the application port, and also refuses a
+`Host` with an empty host (`:8080`). The redirection port has the header read
+timeout, and its connections count towards `with_max_connections`: leave room
+for them.
 
 ## HSTS
 
@@ -563,14 +549,9 @@ App::new().with_tls(|tls| tls
 * `with_preload()` **panics** if `max_age` is under a year, and
   `with_max_age(..)` panics if it lowers the age below a year while preload
   is on — the preload list requires it.
-* The `TlsConfig::with_hsts_preload` / `with_hsts_max_age` /
-  `with_hsts_sub_domains` / `with_hsts_exclude_hosts` shortcuts were
-  removed; everything goes through the `with_hsts(|h| ...)` closure.
-* `with_exclude_hosts([..])` names hosts that are not sent the header. Since
-  0.10.1 an entry is matched by **host name on any port** — a port written in
-  the list is ignored, as are case, whitespace, a `user@` prefix and a
-  trailing dot — and entries read from a config file (`exclude_hosts` under
-  `[tls.hsts_config]`) are normalized the same way. Before that only `:443`
-  and `:80` were stripped, so `example.com:8443` excluded that host on 8443
-  alone and plain `example.com` excluded it everywhere but 8443; config-file
-  entries were not normalized at all, and nothing matched over HTTP/2.
+* Everything goes through the `with_hsts(|h| ...)` closure.
+* `with_exclude_hosts([..])` names hosts that are not sent the header. An
+  entry is matched by **host name on any port** — a port written in the list
+  is ignored, as are case, whitespace, a `user@` prefix and a trailing dot —
+  and entries read from a config file (`exclude_hosts` under
+  `[tls.hsts_config]`) are normalized the same way.
