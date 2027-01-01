@@ -10,7 +10,7 @@ If you're not using the `full` feature set, you need to enable the `config` feat
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["config"] }
+volga = { version = "0.18", features = ["config"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -191,7 +191,7 @@ Volga automatically recognizes and applies certain reserved sections from the co
 | Section      | Feature Flag   | Fields                                                        |
 |--------------|----------------|---------------------------------------------------------------|
 | `[server]`   | *(always)*     | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs`, `header_read_timeout_secs`, `host_validation` |
-| `[tls]`      | `tls`          | TLS certificate configuration                                |
+| `[tls]`      | `tls`          | [HTTPS](/volga-docs/en/protocols-realtime/https.html): `cert`, `key`, `client_auth`, `https_redirection_config`, `hsts_config` |
 | `[tracing]`  | `tracing`      | [Tracing](/volga-docs/en/reliability-observability/tracing.html): `include_header`, `span_header_name`, `slow_poll_warning_ms` |
 | `[openapi]`  | `openapi`      | [OpenAPI](/volga-docs/en/middleware-infrastructure/openapi.html): `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind`, `ui_assets_url` |
 | `[cors]`     | `middleware`   | CORS policy configuration                                     |
@@ -210,6 +210,32 @@ host_validation = true
 ```
 
 `header_read_timeout_secs` is how long a client has to send the [head of a request](/volga-docs/en/protocols-realtime/http.html#header-read-timeout); `0` means no timeout, and without the key it is 30 seconds. `host_validation = false` turns off the [check of the `Host` header](/volga-docs/en/protocols-realtime/http.html#the-host-header) of HTTP/1 requests, which is on without the key. `shutdown_timeout_secs` is how long a [graceful shutdown](/volga-docs/en/reliability-observability/graceful-shutdown.html#shutdown-timeout) waits for open connections before it closes them; `0` closes them right away. `body_limit_bytes` is the application's [request body limit](/volga-docs/en/requests-responses/body.html#limiting-the-body-size); a route group or a route that sets its own in code keeps it.
+
+The `[tls]` section holds what [`with_tls()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_tls) sets in code:
+
+```toml
+[tls]
+cert = "certs/cert.pem"
+key = "certs/key.pem"
+client_auth = { type = "Required", path = "certs/ca.pem" }
+
+[tls.https_redirection_config]
+enabled = true
+http_port = 7879
+
+[tls.hsts_config]
+max_age = 31536000
+include_sub_domains = true
+```
+
+`client_auth` is of the type `"None"`, `"Optional"` or `"Required"`, and the last two name the certificate of the CA in `path`. An unknown key in the section stops the application at startup, so a typo in `client_auth` cannot leave client authentication off.
+
+### Settings Made in Code
+
+The sections take precedence over the settings made in code before `with_config()`:
+
+* `[server]` and `[tls]` override only the keys they contain. `https_redirection_config` and `hsts_config` count as one key each, and what is missing inside them has its default value.
+* Each of the other sections replaces its configuration as a whole.
 
 ::: tip
 Built-in sections are applied at startup only. They are **not** affected by hot-reload.

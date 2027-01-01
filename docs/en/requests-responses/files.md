@@ -118,15 +118,23 @@ Here is the [full example](https://github.com/RomanEmreis/volga/blob/main/exampl
 
 ### Where `save()` Puts the File
 
-`save()` names the file after the name the client sent in `Content-Disposition`. It keeps only what follows the last `/` or `\` of that name, so the file always lands in the folder you pass: `../../etc/passwd` is saved as `passwd`, and an absolute `/tmp/x` as `x`. A name with nothing usable left, such as `..` or one ending in a separator, is answered with `400 Bad Request`.
+`save()` names the file after the name the client sent in `Content-Disposition`. It keeps only what follows the last `/` or `\` of that name, so the file always lands in the folder you pass: `../../etc/passwd` is saved as `passwd`, and an absolute `/tmp/x` as `x`. A name with nothing usable left, such as `..` or one ending in a separator, is answered with `400 Bad Request`. A file that already has this name is not replaced: the answer is `409 Conflict`.
 
-`save_as()` writes to the path you give it and is unchanged. Don't build that path from the client's name yourself: `save_as(dir.join(name))` brings the folders of the name back. [`File::name()`](https://docs.rs/volga/latest/volga/http/endpoints/args/file/struct.FileStream.html#method.name) still returns the name as sent.
+`save_as()` writes to the path you give it and replaces the file that is there. Don't build that path from the client's name yourself: `save_as(dir.join(name))` brings the folders of the name back. [`File::name()`](https://docs.rs/volga/latest/volga/http/endpoints/args/file/struct.FileStream.html#method.name) returns the name as sent.
+
+### When an Upload Fails
+
+The body is written to a temporary file in the same folder, which is moved to its final name once the whole body has arrived. An upload that fails, because the client disconnects or the body is over the limit, leaves no partial file, and the file that `save_as()` was to replace stays as it was.
+
+* The application needs permission to create files in the folder, even to replace a file that exists.
+* `save_as()` puts a new file in place of the old one. The permissions of the old file are not kept, and a symbolic link is replaced itself, not the file it points to.
+* If the process is killed during an upload, the temporary file stays in the folder. Its name starts with `.tmp`.
 
 ## Multipart uploading
 In case, if you need to upload multiple files, you can leverage a multipart file uploading. It's a separate feature  and if you're not using the `full` feature set it can be explicitly enabled in your `Cargo.toml`:
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["multipart"] }
+volga = { version = "0.18", features = ["multipart"] }
 ```
 ### Example of Multipart file uploading
 This example demonstrates how to upload multiple files:
@@ -171,6 +179,9 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-`field.save()` and `save_all()` name files the way [`save()`](#where-save-puts-the-file) does, after the last part of the name the client sent.
+`field.save()` and `save_all()` follow the rules of [`save()`](#where-save-puts-the-file): the last part of the name the client sent, and `409` if the file exists.
+
+* `save_all()` saves the fields that have a file name and skips the others, such as text fields. It stops at the first file it cannot save, and the files saved before it stay.
+* `field.save()` saves a field without a file name under the name of the field. Check `field.file_name()` first if the form has text fields too.
 
 More robust examples you can find [here](https://github.com/RomanEmreis/volga/blob/main/examples/multipart/src/main.rs)

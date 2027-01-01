@@ -7,6 +7,7 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Error | Cause | Fix |
 |---|---|---|
+| `cannot find type TrustedProxy` in `volga::rate_limiting`, `no method named with_rate_limit_secret` on `App` | before 0.18.0 | upgrade to 0.18.0 — nothing else changes at compile time |
 | `no function named one_of` / `no method named with_enum` on `OpenApiSchema`, `no method named any_values` on `UndescribedInput` | before 0.17.1 | upgrade to 0.17.1 — a security release, nothing else changes at compile time |
 | `no method named without_host_validation` / `add_scoped_slot` on `App`, `with_max_local_streams` on `Http2Limits`, `graceful_shutdown` on `TestServer`; `cannot find type RangeRequest` / `Slot`; `file!` refusing a third argument | before 0.17.0 | upgrade to 0.17.0 — nothing else changes at compile time |
 | `no method named without_no_delay` / `with_backlog` on `App` | before 0.16.0 | upgrade to 0.16.0 — nothing else changes at compile time |
@@ -66,6 +67,15 @@ is rejected for no obvious reason, look here before rewriting anything.
 
 | Symptom | Cause |
 |---|---|
+| an upload is answered `409` `File exists` | 0.18.0: `save` and `save_all` do not replace a file. Choose the path and call `save_as`, or remove the old file first |
+| an upload is answered `403` or `500` and the folder is not writable | 0.18.0: the body goes to a temporary file in the same folder, so the app needs permission to create files there, not only to write to the file |
+| text fields of a form are not in the folder after `save_all` | 0.18.0: it saves only the fields with a file name. Read the others with `next_field` |
+| all the clients behind a proxy share one `by::ip()` limit after the upgrade | 0.18.0: a bare IP address in `with_trusted_proxies` stands for `X-Forwarded-For`, and this proxy writes `Forwarded`. Use `TrustedProxy::forwarded(ip)` |
+| limits in a shared store count each process separately, or started afresh | 0.18.0: the keys are hashed with a secret random in each process. Set one `with_rate_limit_secret` in all of them |
+| panic `the rate limit secret must be at least 16 bytes long` | `with_rate_limit_secret` got a shorter one; an unset variable read with `unwrap_or_default()` does this |
+| startup fails with `[tls] section is invalid: unknown field` | 0.18.0: unknown keys in `[tls]` are refused. Fix the name; it was ignored before |
+| a TLS setting made in code is in force although `[tls]` does not name it | 0.18.0: the section overrides only its own keys. Remove the setting from the code |
+| WebSockets open at once use up `with_max_connections` | 0.18.0: each counts until it closes, over HTTP/1.1 too. Raise the limit |
 | a CORS preflight is answered `405` where it was a `200` from the handler | 0.17.1: the route has no CORS policy (`disable_cors`, or no `cors_with` and no default one), and its handler no longer runs for a preflight. Give it a policy if browsers of other origins call it |
 | clients of a slow rate limit get more `429` | 0.17.1: their state is kept until the limit has recovered, not for a minute or a short `with_eviction`. Check the numbers of the limit |
 | `by::ip()` puts all the clients behind a proxy under one limit | the proxy is not in `with_trusted_proxies`; or, before 0.17.1, it writes addresses with a port |
@@ -179,6 +189,29 @@ is rejected for no obvious reason, look here before rewriting anything.
 | a debug build warns `OpenAPI: ... is described as ...` at startup, or the spec shows another route's parameter name | 0.11.2: routes naming one position differently share one templated path. Name the parameters alike |
 
 ## Version-by-version
+
+### 0.18.0 — uploads that do not replace, declared proxies, keyed rate limits
+A security release too. Nothing stops compiling; some answers change.
+
+* **`save` does not replace a file.** `File::save`, `Field::save` and
+  `save_all` answer `409` when it exists; `save_as` replaces it. `save_all`
+  skips the fields without a file name.
+* **An upload is complete or absent.** The body goes to a temporary file in
+  the same folder, then is moved. The folder has to be writable; `save_as`
+  replaces a symbolic link itself and does not keep the old permissions. An
+  I/O error at the end of an upload is no longer a `400`.
+* **A trusted proxy is declared with its header.** A bare IP address stands
+  for `X-Forwarded-For`; `TrustedProxy::forwarded(ip)` reads `Forwarded`.
+  Before, `Forwarded` was preferred from any of them, so a client could send
+  its own and get around `by::ip()`.
+* **The keys of `by` are hashed with a secret**, random in each process, so a
+  client cannot look for a value that collides with the key of another.
+  `with_rate_limit_secret` sets a common one for processes that share a store.
+* **`[tls]` overrides only the keys it contains**, and refuses unknown ones.
+  Before, a section without `client_auth` turned client authentication off.
+* **An open WebSocket counts towards `with_max_connections`** over HTTP/1.1
+  until it closes.
+* A `ValidationError` holds 100 failures at most.
 
 ### 0.17.1 — preflights, rate limits that hold, enums in OpenAPI
 A security release. Nothing stops compiling; some answers change.
@@ -1026,6 +1059,25 @@ Nothing to rewrite. Check three things instead:
    room for the connections to the redirection port.
 5. Regenerate the clients built from the OpenAPI document. Describe an enum
    with `tag` or `untagged` with `one_of` and `with_enum`.
+
+## Upgrading 0.17.x → 0.18.0
+
+1. Bump to `volga = "0.18"`. Nothing stops compiling.
+2. Find the calls of `save` and `save_all`. Where a file has to be replaced,
+   call `save_as` with a path you choose; where the form has text fields that
+   `save_all` used to write, read them with `next_field`.
+3. Check that the app may create files in every upload folder, and that
+   nothing depends on the permissions or the symbolic link of a file that
+   `save_as` replaces.
+4. Find out which header each proxy in `with_trusted_proxies` writes. For
+   `Forwarded`, replace the IP address with `TrustedProxy::forwarded(ip)`.
+5. If a limiter keeps its state in a shared store and takes its keys from
+   `by`, set the same `with_rate_limit_secret` in every process. The counts
+   start afresh once.
+6. Read the `[tls]` section beside the TLS settings made in code: both are in
+   force now. Fix the keys that volga does not know.
+7. If the app sets `with_max_connections` and serves WebSockets, leave room
+   for the ones open at once.
 
 ## Upgrading 0.8.x → 0.9.x, in order
 

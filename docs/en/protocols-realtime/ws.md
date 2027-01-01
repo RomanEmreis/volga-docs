@@ -9,13 +9,13 @@ If running under HTTP/2, Volga uses WebSocket-over-HTTP/2 by default and falls b
 ### WebSockets
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["ws"] }
+volga = { version = "0.18", features = ["ws"] }
 ```
 
 ### WebSocket-over-HTTP/2
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["http2", "ws"] }
+volga = { version = "0.18", features = ["http2", "ws"] }
 ```
 
 ## Simple Server
@@ -216,6 +216,10 @@ async fn handle_message(msg: String) -> String {
 ```
 
 [`with_protocols()`](https://docs.rs/volga/latest/volga/ws/struct.WebSocketConnection.html#method.with_protocols) lists the subprotocols the server knows, in its order of preference. The first of them that the client offers in `Sec-WebSocket-Protocol` is selected and sent back; when the client offers none of them, the handshake is answered without one.
+
+## Connection Limit
+
+An open WebSocket holds its connection, so it counts towards [`with_max_connections()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_max_connections) until it closes. Leave room in the limit for all the WebSockets you expect to be open at once. Over HTTP/2, the WebSockets of one connection count as one.
 
 ## Dependency Injection
 

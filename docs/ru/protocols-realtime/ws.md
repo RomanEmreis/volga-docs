@@ -9,13 +9,13 @@
 ### WebSockets
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["ws"] }
+volga = { version = "0.18", features = ["ws"] }
 ```
 
 ### WebSocket-over-HTTP/2
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["http2", "ws"] }
+volga = { version = "0.18", features = ["http2", "ws"] }
 ```
 
 ## Простой сервер
@@ -216,6 +216,10 @@ async fn handle_message(msg: String) -> String {
 ```
 
 [`with_protocols()`](https://docs.rs/volga/latest/volga/ws/struct.WebSocketConnection.html#method.with_protocols) перечисляет подпротоколы, которые знает сервер, в порядке его предпочтения. Выбирается и отправляется обратно первый из них, который клиент предлагает в `Sec-WebSocket-Protocol`; если клиент не предлагает ни одного из них, рукопожатие проходит без подпротокола.
+
+## Лимит соединений
+
+Открытый WebSocket держит своё соединение, поэтому учитывается в [`with_max_connections()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_max_connections), пока не закроется. Оставьте в лимите место для всех WebSocket, которые могут быть открыты одновременно. В HTTP/2 все WebSocket одного соединения считаются за одно.
 
 ## Внедрение зависимостей
 

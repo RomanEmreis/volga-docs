@@ -78,6 +78,11 @@ App::new()
     .without_greeter()          // no startup banner
 ```
 
+Since 0.18.0 an open WebSocket over HTTP/1.1 counts towards
+`with_max_connections` until it closes (before, only up to the upgrade): leave
+room for the ones open at once. Over HTTP/2 the WebSockets of one connection
+count as one.
+
 `set_http2_limits(Http2Limits)` installs limits built elsewhere (0.14.1).
 It replaces them whole; `with_http2_limits` hands the closure the limits
 already set.
@@ -432,7 +437,7 @@ otherwise. Debug builds only.
 
 ```toml
 [dev-dependencies]
-volga = { version = "0.17", features = ["test"] }
+volga = { version = "0.18", features = ["test"] }
 ```
 
 ```rust
@@ -483,7 +488,8 @@ routing — the things a unit test cannot see.
   `with_trusted_proxies([..])` so `by::ip()` rate limiting sees the real
   client. The `ClientIp` extractor stays the peer, that is the proxy.
 * Multi-instance: the default rate-limit store is per-process. Implement the
-  store trait against Redis, or accept per-instance limits.
+  store trait against Redis and set one `with_rate_limit_secret` in all the
+  instances (0.18.0), or accept per-instance limits.
 * `App::new()` listens on **every interface** on non-Windows platforms.
   Bind explicitly for anything internal.
 * Enable exactly the features you use — each one pulls dependencies and

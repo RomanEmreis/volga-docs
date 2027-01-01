@@ -302,7 +302,7 @@ These are applied automatically and need no `bind_section`:
 | Section | Feature | Fields |
 |---|---|---|
 | `[server]` | always | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs` (0.11.0+), `header_read_timeout_secs` (0.15.1+, `0` = none; without the key 30 s since 0.16.0), `host_validation` (0.17.0+, `false` turns the `Host` check off; on without the key) |
-| `[tls]` | `tls` | certificate and key paths, redirection, HSTS |
+| `[tls]` | `tls` | `cert`, `key`, `client_auth` (`{ type = "Required", path = ".." }`, or `"Optional"` / `"None"`), `https_redirection_config` (`enabled`, `http_port`), `hsts_config` (`max_age`, `include_sub_domains`, `preload`, `exclude_hosts`) |
 | `[tracing]` | `tracing` | `include_header`, `span_header_name`, `slow_poll_warning_ms` (0.15.2+, `0` = none) |
 | `[openapi]` | `openapi` | `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind` (0.15.2+, `"swagger"` / `"scalar"`), `ui_assets_url` (0.15.2+) |
 | `[cors]` | `middleware` | CORS policy |
@@ -310,6 +310,14 @@ These are applied automatically and need no `bind_section`:
 
 Built-in sections are **startup-only** — hot reload does not touch them.
 `[server] host` accepts host names, resolved at startup like `App::bind`.
+
+The sections win over the settings made in code before `with_config`.
+`[server]` and `[tls]` override only the keys they contain;
+`https_redirection_config` and `hsts_config` are replaced whole. An unknown
+key in `[tls]` fails startup. Before 0.18.0 the `[tls]` section replaced every
+TLS setting made in code, so one without `client_auth` turned client
+authentication off, and unknown keys were ignored. `[tracing]`, `[openapi]` and `[cors]` replace
+their configuration as a whole.
 
 For the OAuth sections the file **overrides** the builder calls, unknown
 keys fail startup, and activation still requires the explicit

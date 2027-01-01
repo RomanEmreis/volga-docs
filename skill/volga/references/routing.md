@@ -467,6 +467,12 @@ separator) answers `400`. `file.name()` returns the name **as sent** — never
 same. Before 0.15.1 `save` kept the folders of the name: `../../x` wrote
 outside `dir`.
 
+Since 0.18.0 `save` answers `409` when the file exists, and only `save_as`
+replaces one. Both write to a temporary file in the same folder and move it
+once the body is complete, so a failed upload leaves the old file as it was;
+the app needs permission to create files in the folder. `save_as` replaces a
+symbolic link itself and does not keep the permissions of the old file.
+
 ### Multipart (feature `multipart`)
 
 Incoming:
@@ -488,6 +494,11 @@ app.map_post("/upload", |mut files: Multipart| async move {
     ok!("uploaded")
 });
 ```
+
+`save_all` skips the fields without a file name (0.18.0; it wrote text fields
+as files before) and stops at the first file it cannot save, keeping the ones
+before it. `field.save` writes a field without a file name under the name of
+the field: check `field.file_name()` when the form has text fields.
 
 Outgoing — `Multipart` also implements `IntoResponse`:
 

@@ -509,13 +509,27 @@ app.group("/api", |api| {
 Partition keys: `by::ip()`, `by::header("x-api-key")`, `by::query("tenant")`,
 `by::path("user_id")`, and `by::user(|claims| claims.sub.as_str())` when
 authentication is on. Behind a proxy, register the hops with
-`App::with_trusted_proxies([Ipv4Addr::new(10, 0, 0, 1)])` so `by::ip()` sees
-the real client rather than the proxy. Since 0.17.1 it reads `Forwarded` /
-`X-Forwarded-For` over all their lines, from the last address to the first,
-with or without a port, and counts the request as the proxy's at an element
-it cannot read (`unknown`). Only `by::ip()` does this: the `ClientIp`
-extractor is always the peer. Check what the proxy sends against the docs of
-`with_trusted_proxies`.
+`App::with_trusted_proxies` so `by::ip()` sees the real client rather than
+the proxy. Since 0.18.0 each proxy is declared with the one header it writes,
+and the other is ignored:
+
+<!-- snippet: compile-fragment -->
+```rust
+use volga::rate_limiting::TrustedProxy;
+
+let app = App::new().with_trusted_proxies([
+    TrustedProxy::x_forwarded_for([10, 0, 0, 1]),  // the same as the bare IP address
+    TrustedProxy::forwarded([10, 0, 0, 2]),        // RFC 7239
+]);
+```
+
+Name the header the proxy really writes: a proxy passes the others on as
+they are, and a client can put any address in them. Before 0.18.0 the method
+took IP addresses only and preferred `Forwarded`. The header is read over all
+its lines, from the last address to the first, with or without a port
+(0.17.1); an element that cannot be read (`unknown`) makes the request count
+as the proxy's. Only `by::ip()` does this: the `ClientIp` extractor is always
+the peer.
 
 The state of an idle client is evicted, by default after 60 s (token bucket,
 GCRA) or two windows. Since 0.17.1 never before its limit has recovered:
@@ -543,7 +557,15 @@ deployments implement `TokenBucketStore` / `FixedWindowStore` /
 `SlidingWindowStore` / `GcraStore` and build the limiter with
 `TokenBucketRateLimiter::with_store(capacity, rate, store)`. A TTL in such a
 store is no shorter than the grace period in the parameters, or a client
-gets its limit back early.
+gets its limit back early. The `App` policies are always in memory, so apply
+such a limiter in a `wrap` middleware:
+`limiter.check(by::ip().extract(ctx.request())?)`, with the traits
+`RateLimitKey` and `RateLimiter` in scope.
+
+Since 0.18.0 `extract` hashes the value with a secret that is random in each
+process, so processes that share a store must set the same one:
+`App::with_rate_limit_secret(secret)`, at least 16 bytes (shorter panics),
+random and kept out of the source code. The in-memory policies need none.
 
 ## Cache-Control
 

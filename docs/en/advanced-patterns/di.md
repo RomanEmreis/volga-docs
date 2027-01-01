@@ -6,7 +6,7 @@ If you're not using the `full` feature set, enable the `di` feature in your `Car
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["di"] }
+volga = { version = "0.18", features = ["di"] }
 ```
 
 ## Lifetimes at a Glance

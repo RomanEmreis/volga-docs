@@ -3,7 +3,7 @@ name: volga
 description: Build, review and debug HTTP services in Rust with the volga web framework — routing, extractors, response macros, middleware, dependency injection, JWT/OAuth 2.1 auth, input validation, rate limiting, TLS, WebSockets, SSE, configuration, graceful shutdown and testing. Use whenever Rust code depends on `volga`, whenever the task is to write or change a volga handler, middleware or `App` setup, and when upgrading such code across volga versions.
 license: MIT
 metadata:
-  volga-version: "0.17.1"
+  volga-version: "0.18.0"
   msrv: "1.90"
   edition: "2024"
   docs: "https://romanemreis.github.io/volga-docs/"
@@ -18,7 +18,7 @@ server configuration. Handlers are plain functions or closures — async, or
 since 0.11.0 synchronous — whose arguments are extractors and whose return
 value is anything that implements `IntoResponse`.
 
-**This skill describes volga 0.17.x.** The 0.9 line changed security
+**This skill describes volga 0.18.x.** The 0.9 line changed security
 defaults and removed a set of `with_default_*` helpers; 0.10.0 rebuilt how
 requests reach middleware, renamed the static file mount and made route
 groups a real scope; 0.10.1 moved a rejected bearer token from `403` to
@@ -67,7 +67,11 @@ preflight about a route without a policy `405` instead of running its
 handler, keeps the state of a rate-limited client until the limit has
 recovered, reads every line of the proxy headers for `by::ip()`, goes on
 accepting connections after an error to accept one, and describes enums,
-newtypes, `Uuid` fields and recursive types in the OpenAPI document. The
+newtypes, `Uuid` fields and recursive types in the OpenAPI document; 0.18.0
+answers `409` instead of replacing a file in `save`, reads the one header
+each trusted proxy is declared to write, hashes rate limiter keys with a
+secret of the process, merges `[tls]` with the settings made in code, and
+counts an open WebSocket towards `with_max_connections`. The
 response macros use a **semicolon** before custom headers. Most volga
 code a model has seen predates all of it. The
 [Non-negotiables](#non-negotiables) below are the places where writing
@@ -86,8 +90,9 @@ In an existing project, read `Cargo.toml` before touching anything:
 
 | What you find | What it means |
 |---|---|
-| `volga = "0.17"` or `"0.17.1"` | This skill applies as written — a caret requirement resolves to the newest 0.17.x |
-| `volga = "=0.17.0"` pinned exactly | As written, except the 0.17.1 security fixes: with `use_cors`, a preflight about a route without a policy (`disable_cors`, or named policies only) runs the handler of the method it asks about; token bucket and GCRA limiters forget a client after an idle minute, and any limiter after a short `with_eviction`, so the client gets the whole limit back early; limiters never release the keys that do not come back; `by::ip()` reads the first line of `Forwarded` / `X-Forwarded-For` only and no address with a port in `X-Forwarded-For`; `Accept-Encoding: gzip;` panics in `use_compression`; an error to accept a connection stops the server from accepting; the HTTPS redirection port has no header timeout and does not count towards `with_max_connections`; two routes on one path for `QUERY` and `PURGE` replace each other. With `openapi`, a route whose body contains its own type aborts the process at startup, an enum, newtype or `char` field leaves the input without a schema, and there is no `one_of` / `with_enum`. Upgrade — see 0.17.0 → 0.17.1 in `references/migration.md` |
+| `volga = "0.18"` or `"0.18.0"` | This skill applies as written — a caret requirement resolves to the newest 0.18.x |
+| `volga = "0.17"` or `"0.17.1"` | As written, except the 0.18.0 changes: `File::save`, `Field::save` and `save_all` replace an existing file, `save_all` writes text fields as files too, and an upload that fails leaves a partial file in place of the old one; `with_trusted_proxies` takes IP addresses only and prefers `Forwarded`, which a client can send itself when the proxy does not write it; the key of a `by` helper is an unkeyed hash, the same in every process, and a client can find a value that collides with the key of another; there is no `TrustedProxy` / `with_rate_limit_secret`; a `[tls]` section replaces all the TLS settings made in code, so one without `client_auth` turns client authentication off, and ignores an unknown key; a WebSocket over HTTP/1.1 stops counting towards `with_max_connections` after the upgrade; a `ValidationError` has no limit on its failures. Upgrade — see 0.17.x → 0.18.0 in `references/migration.md` |
+| `volga = "=0.17.0"` pinned exactly | As `0.17.1`, and the 0.17.1 security fixes: with `use_cors`, a preflight about a route without a policy (`disable_cors`, or named policies only) runs the handler of the method it asks about; token bucket and GCRA limiters forget a client after an idle minute, and any limiter after a short `with_eviction`, so the client gets the whole limit back early; limiters never release the keys that do not come back; `by::ip()` reads the first line of `Forwarded` / `X-Forwarded-For` only and no address with a port in `X-Forwarded-For`; `Accept-Encoding: gzip;` panics in `use_compression`; an error to accept a connection stops the server from accepting; the HTTPS redirection port has no header timeout and does not count towards `with_max_connections`; two routes on one path for `QUERY` and `PURGE` replace each other. With `openapi`, a route whose body contains its own type aborts the process at startup, an enum, newtype or `char` field leaves the input without a schema, and there is no `one_of` / `with_enum`. Upgrade — see 0.17.0 → 0.17.1 in `references/migration.md` |
 | `volga = "0.16"` or `"0.16.0"` | As `=0.17.0`, and before the 0.17.0 changes: an HTTP/1.1 request without `Host`, with two of them or with a malformed one reaches the app, and there is no `without_host_validation`; the static file server ignores `If-Match` / `If-Unmodified-Since`, matches nothing with `If-None-Match: *` and answers a `Range` with the whole file, `200`; compression removes `Content-Length` and `Accept-Ranges` from an `identity` response; there is no `RangeRequest` and no ranged `file!`; a group prefix with a parameter (`/{tenant}`) serves no static files and warns at startup; there is no `add_scoped_slot` / `Slot<T>`, so a middleware hands a value to the handler through a scoped `OnceLock` service; there is no `with_max_local_streams` / `TestServer::graceful_shutdown`; `with_protocols` can miss a subprotocol after its first; a header value given as a string takes non-ASCII while the lockfile has `http` 1.5. Upgrade — see 0.16.x → 0.17.0 in `references/migration.md` |
 | `volga = "0.15"` or `"0.15.2"` | As `0.16`, and the 0.16.0 defaults: no header read timeout unless `with_header_read_timeout` is set; `TCP_NODELAY` off unless `with_no_delay` is called; the listener `run` binds queues 128 connections; a request's `CancellationToken` is its connection's and fires only when the connection fails, not on an HTTP/2 stream reset; the TLS server and `volga-oauth-client` panic with "no process-level CryptoProvider available" when both rustls providers are compiled in; there is no `without_no_delay` / `with_backlog`. Upgrade — see 0.15.x → 0.16.0 in `references/migration.md` |
 | `volga = "=0.15.1"` pinned exactly | As `0.15.2`, and the 0.15.2 security fix: `sse::Message` splits `data` at `\n` only and writes `event`, `id` and comments as they are, so a `\r` in `data`, or any line break in the others, starts another field of the event; there is no `with_ui_kind` / `OpenApiUi` / `with_ui_assets_url` / `with_slow_poll_warning`. Upgrade — see 0.15.1 → 0.15.2 in `references/migration.md` |
@@ -801,15 +806,16 @@ let decoding = DecodingKey::try_from_env("JWT_SECRET")?;
 
 `File::save(dir)` and `Field::save(dir)` keep only what follows the last
 `/` or `\` of the name the client sent (0.15.1), and answer `400` when
-nothing usable is left. `file.name()` is the name **as sent** — `..`,
-separators, absolute paths — so `save_as(dir.join(name))` with that name
-undoes it. Pick the path yourself, or call `save`. Going the other way, `file!`
+nothing usable is left. Since 0.18.0 they answer `409` when the file
+exists; `save_as(path)` replaces it. `file.name()` is the name **as sent** —
+`..`, separators, absolute paths — so `save_as(dir.join(name))` with that
+name undoes it. Pick the path yourself, or call `save`. Going the other way, `file!`
 escapes its name since 0.15.1; for a `stream!` download build the header
 with `ContentDisposition::attachment(&name)`, never by `format!`.
 
 ### 35. A header value given as a string is ASCII
 
-volga 0.17 requires `http` 1.6, whose string conversions refuse anything
+Since 0.17.0 volga requires `http` 1.6, whose string conversions refuse anything
 that is not ASCII. A value given as a string — in the header list of a
 response macro, through `try_insert_raw_header`, as `Header::try_from(&str)`
 — compiles with any text and fails at run time on `"résumé"`: the macro
@@ -861,6 +867,9 @@ value with `HeaderValue::from_bytes` when the client expects raw UTF-8.
 - [ ] No header value given as a string holds text from users or in other languages without encoding it
 - [ ] A value a middleware works out for the handler goes through `add_scoped_slot` / `Slot<T>`, not a hand-written `OnceLock` scoped service
 - [ ] Nothing sends a static file's `ETag` in `If-Match` — the tag is weak, so that is `412`
-- [ ] A limiter keyed by `by::ip()` behind a proxy has that proxy in `with_trusted_proxies`; without it all clients share one limit
+- [ ] A limiter keyed by `by::ip()` behind a proxy has that proxy in `with_trusted_proxies`, under the header the proxy really writes: an IP address for `X-Forwarded-For`, `TrustedProxy::forwarded(ip)` for `Forwarded`
+- [ ] Processes that share the store of a limiter set the same `with_rate_limit_secret`, read from the environment and not written in the code
+- [ ] A handler that calls `save` or `save_all` expects `409` for a file that exists, and the app may create files in the folder
+- [ ] `with_max_connections` leaves room for the WebSockets open at once
 - [ ] A token bucket with a refill rate of `0.0` sets `with_eviction` to how long the bucket has to last
 - [ ] `cargo clippy --all-targets` and `cargo fmt --check` are clean

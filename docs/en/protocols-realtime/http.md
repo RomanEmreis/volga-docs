@@ -5,12 +5,12 @@ You can configure the HTTP version.
 If you add Volga like this, HTTP/1 is used by default:
 ```toml
 [dependencies]
-volga = { version = "0.17" }
+volga = { version = "0.18" }
 ```
 To enable HTTP/2, add the `http2` feature or use `full`:
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["full"] }
+volga = { version = "0.18", features = ["full"] }
 ```
 With `full`, HTTP/2 is used when possible, and it falls back to HTTP/1 automatically.
 

@@ -14,7 +14,7 @@
 
 ```toml
 [dependencies]
-volga-oauth-client = { version = "0.17" }
+volga-oauth-client = { version = "0.18" }
 ```
 
 ### Фичи

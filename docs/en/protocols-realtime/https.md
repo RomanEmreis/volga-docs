@@ -6,7 +6,7 @@ If you're not using the `full` feature set, ensure you enable the `tls` feature 
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["tls"] }
+volga = { version = "0.18", features = ["tls"] }
 ```
 
 A client that never finishes the TLS handshake holds its connection open. The [header read timeout](/volga-docs/en/protocols-realtime/http.html#header-read-timeout) bounds the handshake as well; it is 30 seconds by default.
@@ -22,7 +22,7 @@ First, enable the `dev-cert` feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["tls", "dev-cert"] }
+volga = { version = "0.18", features = ["tls", "dev-cert"] }
 ```
 
 Next, in `main.rs` you can enable development certificates using the [`with_dev_cert()`](https://docs.rs/volga/latest/volga/tls/struct.TlsConfig.html#method.with_dev_cert) method.

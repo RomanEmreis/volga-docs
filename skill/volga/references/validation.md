@@ -100,7 +100,8 @@ order**.
 `length` and `range` take an optional `message = ".."`. `custom` does not — its
 message is whatever error it returns. Field rules run first, then `schema`. All
 failures are collected, not stopped at the first, and every bound and message is
-rendered at expansion time, so a failing check allocates nothing.
+rendered at expansion time, so a failing check allocates nothing. Since 0.18.0
+an error holds 100 failures at most and drops the rest.
 
 ```rust
 use serde::Deserialize;

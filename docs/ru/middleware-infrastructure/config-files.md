@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-volga = { version = "0.17", features = ["config"] }
+volga = { version = "0.18", features = ["config"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -191,7 +191,7 @@ async fn main() -> std::io::Result<()> {
 | Секция       | Фича           | Поля                                                          |
 |--------------|----------------|---------------------------------------------------------------|
 | `[server]`   | *(всегда)*     | `host`, `port`, `body_limit_bytes`, `max_header_count`, `max_connections`, `shutdown_timeout_secs`, `header_read_timeout_secs`, `host_validation` |
-| `[tls]`      | `tls`          | Настройки TLS-сертификатов                                    |
+| `[tls]`      | `tls`          | [HTTPS](/volga-docs/ru/protocols-realtime/https.html): `cert`, `key`, `client_auth`, `https_redirection_config`, `hsts_config` |
 | `[tracing]`  | `tracing`      | [Трассировка](/volga-docs/ru/reliability-observability/tracing.html): `include_header`, `span_header_name`, `slow_poll_warning_ms` |
 | `[openapi]`  | `openapi`      | [OpenAPI](/volga-docs/ru/middleware-infrastructure/openapi.html): `title`, `version`, `description`, `specs`, `ui_enabled`, `ui_path`, `ui_kind`, `ui_assets_url` |
 | `[cors]`     | `middleware`   | Настройки политики CORS                                       |
@@ -210,6 +210,32 @@ host_validation = true
 ```
 
 `header_read_timeout_secs` — сколько времени у клиента есть на [начало запроса](/volga-docs/ru/protocols-realtime/http.html#таимаут-чтения-заголовков); `0` означает отсутствие таймаута, а без ключа таймаут составляет 30 секунд. `host_validation = false` выключает [проверку заголовка `Host`](/volga-docs/ru/protocols-realtime/http.html#заголовок-host) у запросов HTTP/1, которая без ключа включена. `shutdown_timeout_secs` — сколько [плавное завершение](/volga-docs/ru/reliability-observability/graceful-shutdown.html#таимаут-завершения) ждёт открытые соединения, прежде чем закрыть их; `0` закрывает их сразу. `body_limit_bytes` — [ограничение размера тела запроса](/volga-docs/ru/requests-responses/body.html#ограничение-размера-тела) для приложения; группа маршрутов или маршрут, задавшие собственное в коде, сохраняют его.
+
+Секция `[tls]` содержит то, что в коде задаёт [`with_tls()`](https://docs.rs/volga/latest/volga/app/struct.App.html#method.with_tls):
+
+```toml
+[tls]
+cert = "certs/cert.pem"
+key = "certs/key.pem"
+client_auth = { type = "Required", path = "certs/ca.pem" }
+
+[tls.https_redirection_config]
+enabled = true
+http_port = 7879
+
+[tls.hsts_config]
+max_age = 31536000
+include_sub_domains = true
+```
+
+Тип `client_auth` — `"None"`, `"Optional"` или `"Required"`; последние два указывают сертификат CA в `path`. Неизвестный ключ в секции останавливает приложение при старте, поэтому опечатка в `client_auth` не оставит аутентификацию клиентов выключенной.
+
+### Настройки в коде
+
+Секции имеют приоритет над настройками, которые сделаны в коде до `with_config()`:
+
+* `[server]` и `[tls]` переопределяют только те ключи, которые в них есть. `https_redirection_config` и `hsts_config` — это по одному ключу, и то, чего в них нет, получает значение по умолчанию.
+* Каждая из остальных секций заменяет свою конфигурацию целиком.
 
 ::: tip
 Встроенные секции применяются только при запуске. Горячая перезагрузка на них **не влияет**.

@@ -1,11 +1,27 @@
 # Migration
 
-The guides describe the current release, **0.17**. This page lists what changes when you upgrade, newest release first. Each release separates two kinds of change:
+The guides describe the current release, **0.18**. This page lists what changes when you upgrade, newest release first. Each release separates two kinds of change:
 
 * **Does not compile**: the compiler finds every place for you, and the message usually names the fix.
 * **Compiles, answers differently**: nothing flags these, so search your code, tests and clients for them.
 
 To upgrade across several releases, read every section between your version and the current one. Releases before 0.10 are in the [CHANGELOG](https://github.com/RomanEmreis/volga/blob/main/CHANGELOG.md). The [agent skill](/volga-docs/en/agent-skill.html) carries the same notes, so a coding agent can do the upgrade for you.
+
+## 0.18.0
+
+Stricter defaults for uploads, trusted proxies, the `[tls]` section and rate limiters. This is a security release too: upgrade if clients you do not trust reach the server. Nothing stops compiling.
+
+**Compiles, answers differently:**
+
+* `File::save()`, `Field::save()` and `Multipart::save_all()` answer `409` if the file already exists. Before, they replaced it. To replace a file, call `save_as()` with a path you choose. See [Where `save()` Puts the File](/volga-docs/en/requests-responses/files.html#where-save-puts-the-file).
+* `Multipart::save_all()` skips the fields without a file name. Before, it saved text fields as files too. If you need them, go over the fields with `next_field()`.
+* An upload is written to a temporary file in the same folder and then moved, so the application needs permission to create files there. `save_as()` replaces a symbolic link itself and does not keep the permissions of the old file. See [When an Upload Fails](/volga-docs/en/requests-responses/files.html#when-an-upload-fails).
+* `with_trusted_proxies()` reads only `X-Forwarded-For` from a proxy given as an IP address. Before, it preferred `Forwarded`, so a client behind a proxy that does not write that header could send its own and get around a `by::ip()` limit. If your proxy writes `Forwarded`, name it with `TrustedProxy::forwarded(ip)`; otherwise all its clients share one limit. See [Behind a Proxy](/volga-docs/en/middleware-infrastructure/rate-limiting.html#behind-a-proxy).
+* The keys that the `by` helpers extract are hashed with a secret, random in each process by default. Before, a client could find an address or a name with the same key as another client and use up its limit. If processes share the store of a limiter, for example in Redis, set the same `with_rate_limit_secret()` in all of them. The keys already in the store are not used any more. See [A Common Secret](/volga-docs/en/middleware-infrastructure/rate-limiting.html#a-common-secret).
+* The `[tls]` section of a configuration file overrides only the keys it contains. Before, it replaced all the TLS settings made in code, so a section without `client_auth` turned client authentication off. An unknown key in the section stops the application at startup. See [Settings Made in Code](/volga-docs/en/middleware-infrastructure/config-files.html#settings-made-in-code).
+* An open WebSocket counts towards `with_max_connections()` over HTTP/1.1. Before, it was not counted after the upgrade. Raise the limit if the app keeps many of them open. See [Connection Limit](/volga-docs/en/protocols-realtime/ws.html#connection-limit).
+* A `ValidationError` holds 100 failures at most.
+* An I/O error at the end of an upload, such as a full disk, is no longer answered `400`.
 
 ## 0.17.1
 
